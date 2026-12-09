@@ -76,6 +76,12 @@ HOST_HOOKS = {'G': {0x370b30, 0x527bf4, 0x41e0cc, 0x48ca2c, 0x4106e8,
 # distances, and the squared cut-off of StoreShadowForPedObject.
 CONST_SCALE = {0x493134: 1, 0x493144: 0, 0x493150: 1, 0x49315c: 0, 0x4939a8: 1}
 
+# Constants replaced at translation time: address -> (old, new) text of the immediate. cWorldStream's three sector
+# buffers grow from 0x20d000 to 0x80d000 bytes, for re-baked sectors with more detail (recomp/worldtool).
+CONST_SET = {a: ('0x200000u', '0x800000u') for a in (0x39b7dc, 0x39b7fc, 0x39b81c, 0x39bbbc)}
+# The alpha queue of the world stream has no bounds check: 1024 entries of 24 bytes become 8192.
+CONST_SET[0x39b4ec] = ('0x6000u', '0x30000u')
+
 CHUNK = 0x8000  # bytes of guest text per generated C file
 TERMINATORS = {'b', 'ret', 'br', 'brk', 'udf', '.byte'}
 BRANCHES = {'b', 'bl', 'cbz', 'cbnz', 'tbz', 'tbnz'}
@@ -454,6 +460,9 @@ def emit_region(mod, tr_stats, start, end):
         for addr, kind in CONST_SCALE.items():
             pat = re.compile(r'^(.*?)(0x[0-9a-f]{8})(ull|u)(.*?/\* %x )' % addr, re.M)
             text = pat.sub(lambda m: '%srt_scale_f32(%su, %d)%s%s' % (m.group(1), m.group(2), kind, 'ull' if False else '', m.group(4)) if m.group(3) == 'u' else '%s(uint64_t)rt_scale_f32(%su, %d)%s' % (m.group(1), m.group(2), kind, m.group(4)), text)
+    if mod.prefix == 'G':
+        for addr, (old, new) in CONST_SET.items():
+            text = re.sub(r'^(.*?)%s(.*?/\* %x )' % (old, addr), lambda m: m.group(1) + new + m.group(2), text, flags=re.M)
     for hooked in HOST_HOOKS.get(mod.prefix, set()):
         entry = mod.fname(hooked)
         text = text.replace('void %s(CPU *c)' % entry, 'void %s_orig(CPU *c)' % entry)

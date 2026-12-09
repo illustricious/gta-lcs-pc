@@ -1,5 +1,6 @@
 /* State shared between the Android service layer and the Windows main loop. */
 #pragma once
+struct SDL_Window;
 #include <stdint.h>
 
 enum { EV_GAME_LOADED = 1, EV_GATE, EV_UPDATE_ID };
@@ -34,6 +35,7 @@ typedef struct Platform {
 extern Platform plat;
 void platform_present(void);
 void host_set_display_mode(int mode);
+void host_cover_display(struct SDL_Window *w);
 void present_frame(void);
 void present_map_point(float *x, float *y);
 uint64_t jni_string(const char *s);

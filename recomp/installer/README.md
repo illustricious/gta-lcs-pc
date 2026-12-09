@@ -11,8 +11,11 @@
 
 On a 16-thread PC the whole install took 2 min 53 s, from download to finished `lcs.exe`.
 
+4. **Optionally re-bakes the world** (task `lod`, off by default) with `worldtool.exe` into `<install>/mods/lod`.
+
 ## Building the installer
 
+0. `cargo build --release --target x86_64-pc-windows-msvc --manifest-path recomp\worldtool\Cargo.toml --target-dir build\worldtool`, with the `CARGO_ENCODED_RUSTFLAGS` path remapping from HANDOVER.md plus `-C target-feature=+crt-static`.
 1. `clang -O2 -fuse-ld=lld -o build/installer/lcs-data.exe recomp/installer/lcs_data.c`
 2. `iscc recomp/installer/lcs.iss` (Inno Setup 6). This writes `build/installer/LCS-PC-Setup.exe`.
 

@@ -1,6 +1,23 @@
 # Plan: move the building LOD boundary (re-bake the world sectors), in Rust
 
-Written 9 December 2026. Nothing in this plan is implemented yet.
+Written 9 December 2026.
+
+## Status (9 December 2026): phases 0-3 done, phase 4 partly; waiting for a real play test
+
+- `recomp/worldtool` (`dump`, `roundtrip`, `rebake <wad> <mod folder> <level> <radius> [x y]`). Build:
+  `cargo build --release --offline --target-dir ../../build/worldtool` in `recomp/worldtool`.
+- Format: see `src/level.rs` and `src/rebake.rs`. 7 instance lists; 0-1 are LOD, 2-6 detail. An instance is
+  identical in every cell that holds it except its position (relative to the cell centre). +0x10..+0x2f is its PVS
+  zone mask. The sector header also points to a building-swap list (+0x78), so all original relocations are kept.
+- Baked with radius 310 for indust, commer and suburb into `build/mods/lod` (2.9 GB; underg left alone). Largest
+  sector 5.1 MB.
+- Needs a build with the `CONST_SET` patches in `lift.py` (sector buffers 2 MB -> 8 MB, alpha queue 1024 -> 8192;
+  neither is bounds-checked) and the streaming of large mod files in `rt/mods.c`. An older exe with these mods
+  would overflow.
+- Checked: a scripted tour of 12 teleports over the three islands (`LCS_TOUR`, rt/tweaks.c) runs without a trap;
+  worst frame 13.9 ms (vsync 8.3 ms). World meshes drawn at two spots: 2.2x and 1.6x the original.
+- Not checked: a real ride (pop-in distance, swap hitches), holes or overlaps from the LOD removal heuristic,
+  interiors, mission building swaps, long sessions, other times of day. Shipped in v0.3.0 as an installer option (off by default, `worldtool install`); no lcs.ini setting yet.
 
 ## Goal
 

@@ -63,7 +63,7 @@ The game boots to gameplay and plays: title, legal screens, menu, new game, load
 
 ## Next work
 
-**Current task: move the building LOD boundary.** Follow [recomp/LOD_PLAN.md](recomp/LOD_PLAN.md), starting at phase 0.
+**Building LOD boundary:** released in v0.3.0 as an experimental installer option; see the status in [recomp/LOD_PLAN.md](recomp/LOD_PLAN.md). Open: small trees and other detail still vanishing close by without the option (not checked with it).
 
 Left open (the user chose to do these later):
 

@@ -16,7 +16,9 @@
 
 #define MAX_MODS 512
 typedef struct { uint8_t raw[48]; } FatEntry; /* u32 hash, a, b, c; u64 offset, size, size2, flags */
-typedef struct { char name[MAX_PATH]; uint64_t offset, size; uint8_t *data; } Mod;
+/* small files are held in memory (encrypted); large ones (re-baked world data) are read from disk when asked */
+typedef struct { char name[MAX_PATH]; uint64_t offset, size; uint8_t *data; FILE *file; } Mod;
+#define IN_MEMORY (64ll << 20)
 struct Mods {
     uint64_t fat_pos, fat_len, end;
     uint8_t *fat; /* patched table, encrypted as on disk */
@@ -62,11 +64,13 @@ static void scan(struct Mods *m, const char *root, const char *rel) {
         _fseeki64(f, 0, SEEK_END);
         long long size = _ftelli64(f);
         _fseeki64(f, 0, SEEK_SET);
-        uint8_t *data = size > 0 && size < (1 << 28) ? malloc((size_t)size) : 0;
-        if (data && fread(data, 1, (size_t)size, f) == (size_t)size) {
+        int stream = size >= IN_MEMORY && size < (1ll << 32);
+        uint8_t *data = size > 0 && size < IN_MEMORY ? malloc((size_t)size) : 0;
+        if (stream || (data && fread(data, 1, (size_t)size, f) == (size_t)size)) {
             Mod *x = &m->mod[m->count++];
             snprintf(x->name, sizeof x->name, "%s", name);
             x->data = data;
+            x->file = stream ? f : 0;
             x->size = (uint64_t)size;
             x->offset = 0; /* set once the entry is found in the table */
             rt_log("mods: %s (%lld bytes)\n", name, size);
@@ -74,7 +78,7 @@ static void scan(struct Mods *m, const char *root, const char *rel) {
             free(data);
             rt_log("mods: cannot load %s\n", name);
         }
-        fclose(f);
+        if (!(m->count && m->mod[m->count - 1].file == f)) fclose(f);
     } while (FindNextFileA(h, &fd));
     FindClose(h);
 }
@@ -136,7 +140,7 @@ struct Mods *mods_open(FILE *f, const char *path) {
         memcpy(fat[i].raw + 16, &x->offset, 8);
         memcpy(fat[i].raw + 24, &x->size, 8);
         memcpy(fat[i].raw + 32, &x->size, 8);
-        crypt(x->data, (size_t)x->size, x->offset);
+        if (x->data) crypt(x->data, (size_t)x->size, x->offset);
         m->end = (m->end + x->size + 2047) & ~2047ull;
         used++;
     }
@@ -147,7 +151,7 @@ struct Mods *mods_open(FILE *f, const char *path) {
     rt_log("mods: %d file(s) replaced\n", used);
     return m; /* kept for the life of the process: the game holds the WAD open */
 none:
-    for (int k = 0; k < m->count; k++) free(m->mod[k].data);
+    for (int k = 0; k < m->count; k++) { free(m->mod[k].data); if (m->mod[k].file) fclose(m->mod[k].file); }
     free(fat);
     free(m);
     _fseeki64(f, 0, SEEK_SET);
@@ -162,6 +166,18 @@ static size_t overlay(uint8_t *buf, uint64_t pos, size_t n, const uint8_t *src, 
     return (size_t)(hi - pos);
 }
 
+static size_t overlay_file(uint8_t *buf, uint64_t pos, size_t n, const Mod *x) {
+    uint64_t lo = pos > x->offset ? pos : x->offset, hi = pos + n < x->offset + x->size ? pos + n : x->offset + x->size;
+    if (lo >= hi) return 0;
+    uint8_t *to = buf + (lo - pos);
+    _lock_file(x->file);
+    int ok = !_fseeki64(x->file, (long long)(lo - x->offset), SEEK_SET) && fread(to, 1, (size_t)(hi - lo), x->file) == hi - lo;
+    _unlock_file(x->file);
+    if (!ok) { rt_log("mods: read of %s failed\n", x->name); return 0; }
+    crypt(to, (size_t)(hi - lo), lo);
+    return (size_t)(hi - pos);
+}
+
 size_t mods_read(struct Mods *m, FILE *f, void *buf, size_t n) {
     uint64_t pos = (uint64_t)_ftelli64(f);
     size_t got = fread(buf, 1, n, f);
@@ -170,7 +186,7 @@ size_t mods_read(struct Mods *m, FILE *f, void *buf, size_t n) {
     for (int k = 0; k < m->count; k++) {
         const Mod *x = &m->mod[k];
         if (!x->offset) continue;
-        size_t end = overlay(buf, pos, n, x->data, x->offset, x->size);
+        size_t end = x->file ? overlay_file(buf, pos, n, x) : overlay(buf, pos, n, x->data, x->offset, x->size);
         if (end > got) got = end;
     }
     _fseeki64(f, (long long)(pos + got), SEEK_SET);

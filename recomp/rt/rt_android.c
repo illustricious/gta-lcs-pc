@@ -409,7 +409,7 @@ static void create_context(void) {
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     window = SDL_CreateWindow("Grand Theft Auto: Liberty City Stories", plat.fullscreen ? plat.width : plat.win_w, plat.fullscreen ? plat.height : plat.win_h,
-                              SDL_WINDOW_OPENGL | (plat.hidden ? SDL_WINDOW_HIDDEN : 0) | (plat.fullscreen ? SDL_WINDOW_FULLSCREEN : SDL_WINDOW_RESIZABLE));
+                              SDL_WINDOW_OPENGL | (plat.hidden ? SDL_WINDOW_HIDDEN : 0) | (plat.display_mode == 2 ? SDL_WINDOW_FULLSCREEN : plat.display_mode == 1 ? SDL_WINDOW_BORDERLESS : SDL_WINDOW_RESIZABLE));
     if (!window) rt_fatal("SDL_CreateWindow: %s", SDL_GetError());
     glctx = SDL_GL_CreateContext(window);
     if (!glctx) rt_fatal("OpenGL ES 2.0 context creation failed: %s", SDL_GetError());
@@ -425,6 +425,7 @@ static void create_context(void) {
     plat.window = window;
     { void present_init(int, int); present_init(plat.width, plat.height); }
     if (plat.display_mode == 2 && !plat.hidden) host_set_display_mode(2);
+    if (plat.display_mode == 1 && !plat.hidden) host_cover_display(window);
     SDL_GL_SetSwapInterval(plat.vsync ? 1 : 0);
     typedef const char *(__stdcall *GetString)(unsigned);
     GetString gs = (GetString)SDL_GL_GetProcAddress("glGetString");

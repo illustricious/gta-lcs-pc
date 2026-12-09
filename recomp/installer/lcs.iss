@@ -4,11 +4,12 @@
 ; The installer contains no game code or data. On the player's PC it
 ;   1. copies the game data from their own Android copy (lcs-data.exe: ADB, or APK files),
 ;   2. downloads a free toolchain (llvm-mingw, embeddable Python, capstone, pyelftools; checked by SHA-256),
-;   3. recompiles their libGame.so into lcs.exe (recomp/build.py), then deletes the toolchain.
+;   3. recompiles their libGame.so into lcs.exe (recomp/build.py), then deletes the toolchain,
+;   4. optionally re-bakes their world data for farther building detail (worldtool.exe -> mods\lod).
 ; Saves and settings live in Documents\Rockstar Games\GTA Liberty City Stories.
 
 #define AppName "GTA Liberty City Stories PC"
-#define AppVersion "0.2.1"
+#define AppVersion "0.3.0"
 #define Root "..\.."
 #define Sdl "..\..\.tools\sdl3\SDL3-3.4.18"
 
@@ -43,10 +44,12 @@ ExtraDiskSpaceRequired=4200000000
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "lod"; Description: "Detailed buildings farther away (experimental, needs about 3 GB more disk space)"; GroupDescription: "World detail:"; Flags: unchecked
 
 [Files]
 Source: "{#Root}\build\installer\lcs-data.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Sdl}\lib\x64\SDL3.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Root}\build\worldtool\x86_64-pc-windows-msvc\release\worldtool.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; recompiler and runtime sources, used on this PC
 Source: "{#Root}\recomp\build.py"; DestDir: "{app}\src\recomp"; Flags: ignoreversion
 Source: "{#Root}\recomp\lift.py"; DestDir: "{app}\src\recomp"; Flags: ignoreversion
@@ -74,7 +77,14 @@ Name: "{userdocs}\Rockstar Games\GTA Liberty City Stories"; Flags: uninsneveruni
 [Run]
 Filename: "{app}\lcs.exe"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent; Check: GameBuilt
 
+; a re-baked world from an earlier install: made again below if the option is still selected
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\mods\lod"
+Type: filesandordirs; Name: "{app}\mods\_lod.tmp"
+
 [UninstallDelete]
+Type: filesandordirs; Name: "{app}\mods\lod"
+Type: filesandordirs; Name: "{app}\mods\_lod.tmp"
 ; game data, the built game, ADB tools and build leftovers; saves in Documents are kept
 Type: filesandordirs; Name: "{app}\data"
 Type: filesandordirs; Name: "{app}\platform-tools"
@@ -235,6 +245,16 @@ begin
   end;
 end;
 
+function BakeWorld: Boolean;
+var
+  App: String;
+  Code: Integer;
+begin
+  App := ExpandConstant('{app}');
+  Result := Exec(App + '\worldtool.exe', 'install "' + App + '\data\assets\data_main.wad" "' + App + '\mods"', App,
+                 SW_SHOW, ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then begin
@@ -253,6 +273,12 @@ begin
       if MsgBox('Recompiling the game failed (see build.log in the install folder). Try again?',
                 mbConfirmation, MB_YESNO) = IDNO then
         exit;
+    end;
+    if WizardIsTaskSelected('lod') then begin
+      WizardForm.StatusLabel.Caption := 'Building the detailed world (see the console window)...';
+      if not BakeWorld then
+        SuppressibleMsgBox('The detailed world could not be built (is the disk full?). The game works without it.',
+                           mbError, MB_OK, IDOK);
     end;
   end;
 end;

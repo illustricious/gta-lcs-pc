@@ -436,8 +436,20 @@ static int pad_button(int b) {
     }
 }
 
-/* Display modes: windowed (resizable), borderless fullscreen (desktop mode, best for capture/remote
- * desktop and alt-tab), exclusive fullscreen (the display switches to a fullscreen video mode). */
+/* Display modes: windowed (resizable), borderless fullscreen (best for capture/remote desktop and alt-tab),
+ * exclusive fullscreen (the display switches to a fullscreen video mode). */
+
+/* Borderless is a plain window one pixel taller than the display, not an SDL fullscreen window: an OpenGL window of
+ * exactly the display size is flipped straight to the screen by the driver, and Print Screen, screen recorders and
+ * remote desktop then get a frozen or stale picture. */
+void host_cover_display(SDL_Window *w) {
+    SDL_Rect r;
+    if (!SDL_GetDisplayBounds(SDL_GetDisplayForWindow(w), &r)) return;
+    SDL_SetWindowBordered(w, false);
+    SDL_SetWindowResizable(w, false);
+    SDL_SetWindowPosition(w, r.x, r.y);
+    SDL_SetWindowSize(w, r.w, r.h + 1);
+}
 static const char *mode_names[3] = {"windowed", "borderless", "exclusive"};
 void host_set_display_mode(int mode) {
     SDL_Window *w = plat.window;
@@ -447,13 +459,18 @@ void host_set_display_mode(int mode) {
     if (!w) return;
     if (mode == 0) {
         SDL_SetWindowFullscreen(w, false);
+        SDL_SetWindowBordered(w, true);
         SDL_SetWindowResizable(w, true);
         SDL_SetWindowSize(w, plat.win_w > 0 ? plat.win_w : 1280, plat.win_h > 0 ? plat.win_h : 720);
         SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    } else if (mode == 1) {
+        SDL_SetWindowFullscreen(w, false);
+        SDL_SyncWindow(w);
+        host_cover_display(w);
     } else {
         static SDL_DisplayMode exclusive;
         const SDL_DisplayMode *use = NULL;
-        if (mode == 2) { /* the desktop resolution and refresh rate, as a real fullscreen video mode */
+        { /* the desktop resolution and refresh rate, as a real fullscreen video mode */
             SDL_DisplayID d = SDL_GetDisplayForWindow(w);
             const SDL_DisplayMode *desk = SDL_GetDesktopDisplayMode(d);
             if (desk && SDL_GetClosestFullscreenDisplayMode(d, desk->w, desk->h, desk->refresh_rate, true, &exclusive)) use = &exclusive;

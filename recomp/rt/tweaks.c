@@ -500,7 +500,28 @@ static void vehicle_diag(void) {
     rt_log("diag: tyre skid marks car %d bike %d\n", M8(G_BASE + 0x9ca46e), M8(G_BASE + 0x9ca475));
 }
 
+/* LCS_TOUR="x y z;x y z;..." (tests): teleport to the next point every 240 frames, and log the frame times of each
+ * leg. Used to compare re-baked world data (recomp/worldtool) with the original. */
+static void tour(void) {
+    static const char *next; static int init; static unsigned n; static uint64_t last, sum, worst; static unsigned slow;
+    if (!init) { init = 1; next = getenv("LCS_TOUR"); }
+    if (!next || tweaks_teleport_pending) return;
+    uint64_t base = rt_sym("_ZN6CWorld7PlayersE");
+    if (!base || !M64(base) || M32(M64(G_BASE + 0x7f9208)) < 1500) return;
+    uint64_t now = SDL_GetTicksNS(), dt = last ? now - last : 0;
+    last = now;
+    if (n % 240 >= 60) { sum += dt; if (dt > worst) worst = dt; if (dt > 33000000ull) slow++; }
+    if (n++ % 240) return;
+    if (n > 1) { rt_log("tour: leg avg %.2f ms, worst %.1f ms, over 33 ms %u\n", sum / 180e6, worst / 1e6, slow); sum = worst = 0; slow = 0; }
+    int used = 0;
+    if (sscanf(next, "%f %f %f%n", &tweaks_teleport[0], &tweaks_teleport[1], &tweaks_teleport[2], &used) != 3) { next = 0; return; }
+    next += used;
+    if (*next == ';') next++;
+    tweaks_teleport_pending = 1;
+}
+
 void tweaks_apply(CPU *c) {
+    tour();
     { void port_test(CPU *c); port_test(c); }
     if (tweaks_teleport_pending) teleport(c);
     if (rt_verbose) timing_diag();

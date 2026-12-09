@@ -64,7 +64,7 @@ Everything is in the in-game **Settings → Graphics** menu and in `lcs.ini`:
 | `display_mode` | `borderless` | `windowed` (resizable), `borderless` or `exclusive` |
 | `width`, `height` | 1280, 720 | Window size in windowed mode, saved when you resize |
 | `fps_cap`, `vsync` | 60, 0 | Frame cap: 30, 60 or 120 |
-| `draw_distance` | 2.0 | 1.0 = original, up to 3.0. Covers vehicles, peds, small objects and the far clip. Building LOD and streaming stay at the original values. |
+| `draw_distance` | 2.0 | 1.0 = original, up to 3.0. Covers vehicles, peds, small objects and the far clip. Building detail is not covered, see below. |
 | `res_scale` | 0 | Internal render scale, 0 = engine default |
 | `radar`, `radar_margin` | `bottom-left`, 28 | `top-left` = mobile position |
 | `mouse_look`, `mouse_sensitivity` | 1, 1.0 | Mouse camera |
@@ -72,6 +72,12 @@ Everything is in the in-game **Settings → Graphics** menu and in `lcs.ini`:
 | `definitive_menu` | 1 | Vertical menu on the left; 0 = the original carousel |
 
 The engine always renders at the desktop resolution into an off-screen framebuffer. That image is scaled (letterboxed) into the window, so the window can be resized at any time.
+
+### Detailed buildings farther away (experimental)
+
+The distance at which buildings change from the simple to the detailed model is baked into the world data. The installer has an option, off by default, that re-bakes that data on your PC into `mods/lod` (about 3 GB). Your game files are not modified. To switch it off, rename `mods/lod` to `mods/_lod`; running the installer without the option removes it.
+
+It has had only scripted testing: expect possible missing or doubled buildings.
 
 ## Ownership and the Rockstar gate
 
