@@ -67,6 +67,14 @@ static void callv(CPU *c, uint64_t entry, const uint64_t *x, int n, float s0) {
     *c = keep;
 }
 
+/* stands in for the entity's virtual GetBoundRect: four floats stored in the test entity */
+static void test_bound_rect(CPU *c) {
+    for (int i = 0; i < 4; i++) {
+        c->v[i].d[0] = 0;
+        c->v[i].f[0] = MF32(c->x[0] + 0x200 + 4 * i);
+    }
+}
+
 static uint16_t half_of(float f) {
     uint32_t w;
     memcpy(&w, &f, 4);
@@ -687,6 +695,56 @@ void port_test(CPU *c) {
         }
         M64(ptrVar) = keepPtr; M64(entVar) = keepEnt; M64(bigVar) = keepBig; M64(movVar) = keepMov;
         rt_log("porttest: entity list ports, %d differing runs of 3000 rounds\n", diff);
+    }
+    /* CEntity::Add (recomp/engine/src/worldadd.rs): the original and the port on two copies of the same random world */
+    {
+        extern void G_3321bc_orig(CPU *);
+        enum { NE = 4, NP = 400 };
+        static struct {
+            uint8_t ents[NE][0x240];
+            uint64_t vtable[16];
+            uint8_t ptrnodes[NP][0x18];
+            int8_t ptrflags[NP];
+            uint64_t ptrpool[3];
+            uint64_t sectorVar;
+            uint8_t sectors[10000][0x58];
+        } arena, snap, after;
+        uint64_t ptrVar = M64(G_BASE + 0x7f9ee0), secVar = M64(G_BASE + 0x7f9838);
+        uint64_t keepPtr = M64(ptrVar), keepSec = M64(secVar);
+        uint64_t thunk = rt_thunk(test_bound_rect, "test_bound_rect");
+        int diff = 0, touched = 0;
+        for (int i = 0; i < 1500; i++) {
+            memset(&arena, 0, sizeof arena);
+            arena.ptrpool[0] = (uint64_t)arena.ptrnodes; arena.ptrpool[1] = (uint64_t)arena.ptrflags;
+            M32((uint64_t)&arena.ptrpool[2]) = NP; M32((uint64_t)&arena.ptrpool[2] + 4) = (uint32_t)rnd(NP);
+            for (int k = 0; k < NP; k++) arena.ptrflags[k] = (int8_t)0x80;
+            arena.vtable[9] = thunk;
+            for (int k = 0; k < NE; k++) {
+                uint64_t e = (uint64_t)arena.ents[k];
+                M64(e) = (uint64_t)arena.vtable;
+                M32(e + 0x58) = (uint32_t)(rnd(2000) << 4 | (1 + rnd(5)) << 1 | rnd(2));
+                float x = pick(-3000.0f, 3000.0f), y = pick(-3000.0f, 3000.0f);
+                float w = rnd(4) ? pick(0.0f, 60.0f) : pick(0.0f, 250.0f), h = rnd(4) ? pick(0.0f, 60.0f) : pick(0.0f, 250.0f);
+                if (rnd(4) == 0) { x = pick(-60.0f, 60.0f); y = pick(-60.0f, 60.0f); }
+                MF32(e + 0x200) = x; MF32(e + 0x204) = y + h; MF32(e + 0x208) = x + w; MF32(e + 0x20c) = y; /* s0..s3: min x, max y, max x, min y */
+                if (rnd(25) == 0) { MF32(e + 0x20c) = y + h + 90.0f; } /* an empty rect */
+                if (rnd(25) == 0) { MF32(e + 0x208) = x - 90.0f; }
+            }
+            CPU cpu = *c;
+            M64(ptrVar) = (uint64_t)arena.ptrpool; M64(secVar) = (uint64_t)arena.sectors;
+            for (int k = 0; k < (int)rnd(3); k++) { CPU t = cpu; t.x[0] = (uint64_t)arena.ents[rnd(NE)]; G_3321bc_orig(&t); }
+            memcpy(&snap, &arena, sizeof arena);
+            uint64_t e = (uint64_t)arena.ents[rnd(NE)];
+            memcpy(&arena, &snap, sizeof arena);
+            { CPU t = cpu; t.x[0] = e; G_3321bc_orig(&t); }
+            memcpy(&after, &arena, sizeof arena);
+            memcpy(&arena, &snap, sizeof arena);
+            { CPU t = cpu; t.x[0] = e; rt_call(&t, G_BASE + 0x3321bc); }
+            if (memcmp(&arena, &after, sizeof arena)) { diff++; rt_log("porttest: CEntity::Add differs in round %d\n", i); }
+            if (memcmp(&snap, &after, sizeof arena)) touched++;
+        }
+        M64(ptrVar) = keepPtr; M64(secVar) = keepSec;
+        rt_log("porttest: CEntity::Add, %d differing runs of 1500 rounds (%d changed the world)\n", diff, touched);
     }
     /* more CPed ports (recomp/engine/src/pedx.rs) on random peds, with fake object and stats pools */
     {

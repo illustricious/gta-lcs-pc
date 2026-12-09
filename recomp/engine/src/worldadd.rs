@@ -12,12 +12,13 @@
 //! random world and compares the resulting lists and pools.
 
 use crate::cpu::Cpu;
-use crate::guest::{call, call_ptr};
+use crate::guest::{call, call_ptr, call_ptr_rect};
 use crate::mem::*;
 
 const GOT_STREAMING_OBJECT: u64 = 0x7f9098;
 const GOT_BIG_BUILDING_LISTS: u64 = 0x7fa850; // CPtrNode *[] *
 const GOT_MOVING_LIST: u64 = 0x7f9e08; // CPtrNode * (head)
+const GOT_SECTORS: u64 = 0x7f9838; // CWorld::ms_aSectors: 100 x 100 sectors of 0x58 bytes, 40 units wide, centred on the origin
 
 const PTR_NODE_NEW: u64 = 0x357104;
 const PTR_NODE_DELETE: u64 = 0x35719c;
@@ -185,5 +186,55 @@ pub unsafe extern "C" fn G_347d78(c: *mut Cpu) {
         }
         call(c, ENTRY_NODE_DELETE, &[entry]);
         entry = following;
+    }
+}
+
+/// Offsets of the sector list for an entity type 1..5 (buildings, vehicles, peds, objects, dummies): the list used for the
+/// sector that holds the entity's centre, and the list used for every other sector it touches.
+const CENTRE_LIST: [u64; 5] = [0x00, 0x28, 0x38, 0x18, 0x48];
+const OTHER_LIST: [u64; 5] = [0x08, 0x30, 0x40, 0x20, 0x50];
+
+// CEntity::Add(): put the entity into the sector list of every sector its bound rect (virtual GetBoundRect, slot 0x48)
+// touches. The rect comes back in s0..s3 as (min x, min y, max x, max y).
+#[no_mangle]
+pub unsafe extern "C" fn G_3321bc(c: *mut Cpu) {
+    let e = (*c).x[0];
+    let r = call_ptr_rect(c, r64(r64(e) + 0x48), &[e]);
+    let cell = |v: f32| (v / 40.0 + 50.0) as i32;
+    let (mut y, y_last) = (cell(r[3]), cell(r[1]));
+    if y > y_last {
+        return;
+    }
+    let (x_first, x_last) = (cell(r[0]), cell(r[2]));
+    let centre_x = (((r[0] + r[2]) * 0.5) / 40.0 + 50.0) as i32;
+    let centre_y = (((r[3] + r[1]) * 0.5) / 40.0 + 50.0) as i32;
+    let sector_var = got(GOT_SECTORS);
+    let kind = (r32(e + 0x58) >> 1 & 7).wrapping_sub(1);
+    while y <= y_last {
+        if x_first <= x_last {
+            let row = y.min(99).max(0) * 100;
+            let mut x = x_first;
+            loop {
+                let index = (x.min(99).max(0) + row) as u64;
+                let sector = r64(sector_var).wrapping_add(index * 0x58);
+                let table = if x == centre_x && y == centre_y { &CENTRE_LIST } else { &OTHER_LIST };
+                // an invalid type has no list: the original then reads address 0 right after allocating the node
+                let list = if kind > 4 { 0 } else { sector + table[kind as usize] };
+                let node = call(c, PTR_NODE_NEW, &[]).0;
+                w64(node, e);
+                w64(node + 8, 0);
+                w64(node + 0x10, r64(list));
+                let head = r64(list);
+                if head != 0 {
+                    w64(head + 8, node);
+                }
+                w64(list, node);
+                x += 1;
+                if x > x_last {
+                    break;
+                }
+            }
+        }
+        y += 1;
     }
 }

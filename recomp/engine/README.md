@@ -318,3 +318,18 @@ Build it with `--remap-path-prefix` for the repository folder and your home fold
   the virtual Add / Remove path are not in that test, since their callees cannot be repeated on a copy. They were exercised
   in a 3000-frame street session (10M verified port calls overall, no exception, normal render).
 
+## CEntity::Add (10 Dec 2026, `worldadd.rs`)
+- `CEntity::Add` (0x3321bc): calls the entity's virtual `GetBoundRect` (vtable slot 0x48), which returns four floats in
+  s0..s3 as (min x, max y, max x, min y), and puts the entity into the sector list of every 40-unit sector the rect touches
+  (a 100 x 100 grid centred on the origin, cell = `(v / 40 + 50)` truncated, then clamped to 0..99). The sector that holds the
+  rect's centre gets the entity in the "centre" list, all others in the "other" list; which list depends on the entity type
+  (flags +0x58 bits 1-3, 1..5): offsets `0x00 0x28 0x38 0x18 0x48` for the centre and `0x08 0x30 0x40 0x20 0x50` for the rest
+  (jump tables at 0x23a37d and 0x23a378). Each insertion allocates a `CPtrNode` and links it at the head of the list.
+- A type outside 1..5 reads address 0 right after allocating a node in the original, and does the same here.
+- Verified like the other list ports: 1500 random worlds (entities of every type, rects from far outside the grid to
+  inside one sector, empty rects, existing lists), original on one copy and port on another copy of the same snapshot, the whole
+  arena including all 10000 sectors identical; 1395 of the rounds changed the world. Breaking the centre test and the row clamp
+  on purpose gave 900 differing runs. The test stands in for the virtual call with a host thunk (`rt_thunk`).
+  Street session: 3000 frames, 10M verified port calls from other ports, no exception, identical frame.
+- `CEntity::Remove` (0x332418, 182 instructions) is the next one.
+

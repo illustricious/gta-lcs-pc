@@ -33,6 +33,18 @@ pub unsafe fn call_ptr(c: *mut Cpu, target: u64, args: &[u64]) -> (u64, f32) {
     result
 }
 
+/// Call a guest function by host address that returns four floats (a CRect) in s0..s3.
+pub unsafe fn call_ptr_rect(c: *mut Cpu, target: u64, args: &[u64]) -> [f32; 4] {
+    let saved: Cpu = *c;
+    for (i, a) in args.iter().enumerate() {
+        (*c).x[i] = *a;
+    }
+    rt_call(c, target);
+    let result = [(*c).s(0), (*c).s(1), (*c).s(2), (*c).s(3)];
+    *c = saved;
+    result
+}
+
 /// ARM64 fmadd: a * b + c with a single rounding (the recompiled C uses fmaf, i.e. vfmadd).
 #[inline]
 pub fn fma(a: f32, b: f32, c: f32) -> f32 {
