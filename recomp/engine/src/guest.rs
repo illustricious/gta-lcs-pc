@@ -21,6 +21,18 @@ pub unsafe fn call(c: *mut Cpu, va: u64, args: &[u64]) -> (u64, f32) {
     result
 }
 
+/// Call a guest function by its host address (a function pointer read from guest memory, such as a vtable entry).
+pub unsafe fn call_ptr(c: *mut Cpu, target: u64, args: &[u64]) -> (u64, f32) {
+    let saved: Cpu = *c;
+    for (i, a) in args.iter().enumerate() {
+        (*c).x[i] = *a;
+    }
+    rt_call(c, target);
+    let result = ((*c).x[0], (*c).s(0));
+    *c = saved;
+    result
+}
+
 /// ARM64 fmadd: a * b + c with a single rounding (the recompiled C uses fmaf, i.e. vfmadd).
 #[inline]
 pub fn fma(a: f32, b: f32, c: f32) -> f32 {

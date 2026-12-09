@@ -588,6 +588,106 @@ void port_test(CPU *c) {
         (void)outBuf;
         rt_log("porttest: 6000 rounds of the pool and world query ports done\n");
     }
+    /* entity list ports (recomp/engine/src/worldadd.rs): the original and the port run on two copies of the same random
+     * world, and the whole arena (lists, nodes, both pools) must come out byte for byte the same */
+    {
+        extern void G_34842c_orig(CPU *), G_348484_orig(CPU *), G_37359c_orig(CPU *), G_373250_orig(CPU *), G_347d78_orig(CPU *);
+        enum { NE = 6, NP = 48, NN = 24 };
+        static struct {
+            uint8_t ents[NE][0x180];
+            uint8_t ptrnodes[NP][0x18];
+            int8_t ptrflags[NP];
+            uint64_t ptrpool[3];
+            uint8_t entnodes[NN][0x28];
+            int8_t entflags[NN];
+            uint64_t entpool[3];
+            uint64_t big[4];
+            uint64_t movinghead;
+            uint64_t listfirst[4];
+        } arena, snap, after;
+        static uint64_t bigVar_, dummy;
+        uint64_t ptrVar = M64(G_BASE + 0x7f9ee0), entVar = M64(G_BASE + 0x7f9960), bigVar = M64(G_BASE + 0x7fa850), movVar = M64(G_BASE + 0x7f9e08);
+        uint64_t keepPtr = M64(ptrVar), keepEnt = M64(entVar), keepBig = M64(bigVar), keepMov = M64(movVar);
+        (void)bigVar_; (void)dummy;
+        int diff = 0;
+        for (int i = 0; i < 3000; i++) {
+            memset(&arena, 0, sizeof arena);
+            arena.ptrpool[0] = (uint64_t)arena.ptrnodes; arena.ptrpool[1] = (uint64_t)arena.ptrflags;
+            M32((uint64_t)&arena.ptrpool[2]) = NP; M32((uint64_t)&arena.ptrpool[2] + 4) = (uint32_t)rnd(NP);
+            arena.entpool[0] = (uint64_t)arena.entnodes; arena.entpool[1] = (uint64_t)arena.entflags;
+            M32((uint64_t)&arena.entpool[2]) = NN; M32((uint64_t)&arena.entpool[2] + 4) = 0;
+            for (int k = 0; k < NP; k++) arena.ptrflags[k] = (int8_t)0x80;
+            for (int k = 0; k < NN; k++) arena.entflags[k] = (int8_t)0x80;
+            for (int k = 0; k < NE; k++) {
+                uint64_t e = (uint64_t)arena.ents[k];
+                uint64_t flags = (rnd(2) ? 0x800000ull : 0) | (rnd(3) == 0 ? 8 : rnd(2) ? 12 : 0) | (rnd(3) == 0 ? 2 : 0) | (rnd(4) == 0 ? 0x800 : 0) | (rnd(6) == 0 ? 0x100000000000ull : 0) | (rnd(8) == 0 ? 0x10000000000ull : 0);
+                M64(e + 0x58) = flags;
+                M8(e + 0x5d) = (uint8_t)(rnd(3) == 0 ? 0x10 : 0);
+                M8(e + 0x7e) = (uint8_t)rnd(4);
+            }
+            CPU cpu = *c;
+            /* settle the world with the original functions */
+            M64(ptrVar) = (uint64_t)arena.ptrpool; M64(entVar) = (uint64_t)arena.entpool; M64(bigVar) = (uint64_t)arena.big; M64(movVar) = arena.movinghead;
+            for (int step = 0; step < 6; step++) {
+                uint64_t e = (uint64_t)arena.ents[rnd(NE)];
+                CPU t = cpu; t.x[0] = e;
+                switch (rnd(3)) {
+                case 0: if (M64(e + 0x58) & 0x800000) G_37359c_orig(&t); break; /* only entities of the big-building lists */
+                case 1: G_34842c_orig(&t); break;
+                default: break;
+                }
+                arena.movinghead = M64(movVar);
+            }
+            /* some physical objects in sector lists: entry nodes built by hand */
+            for (int k = 0; k < NE && i % 3 == 0; k++) {
+                uint64_t e = (uint64_t)arena.ents[k];
+                int n = (int)rnd(3);
+                uint64_t prevEntry = 0;
+                for (int j = 0; j < n; j++) {
+                    CPU t = cpu;
+                    t.x[0] = 0;
+                    extern void G_357104(CPU *);
+                    G_357104(&t);
+                    uint64_t node = t.x[0];
+                    int li = (int)rnd(4);
+                    M64(node) = e; M64(node + 8) = 0; M64(node + 0x10) = arena.listfirst[li];
+                    if (arena.listfirst[li]) M64(arena.listfirst[li] + 8) = node;
+                    arena.listfirst[li] = node;
+                    int en = -1;
+                    for (int q = 0; q < NN; q++) if (arena.entflags[q] < 0) { en = q; break; }
+                    if (en < 0) break;
+                    arena.entflags[en] = 0;
+                    uint64_t ent = (uint64_t)arena.entnodes[en];
+                    M64(ent) = (uint64_t)&arena.listfirst[li]; M64(ent + 8) = node; M64(ent + 0x18) = prevEntry; M64(ent + 0x20) = 0;
+                    if (prevEntry) M64(prevEntry + 0x20) = ent; else M64(e + 0x118) = ent;
+                    prevEntry = ent;
+                }
+            }
+            arena.movinghead = M64(movVar);
+            memcpy(&snap, &arena, sizeof arena);
+            for (int op = 0; op < 5; op++) {
+                uint64_t e = (uint64_t)arena.ents[rnd(NE)];
+                uint64_t entry = op == 0 ? 0x34842c : op == 1 ? 0x348484 : op == 2 ? 0x37359c : op == 3 ? 0x373250 : 0x347d78;
+                void (*orig)(CPU *) = op == 0 ? G_34842c_orig : op == 1 ? G_348484_orig : op == 2 ? G_37359c_orig : op == 3 ? G_373250_orig : G_347d78_orig;
+                if ((op == 2 || op == 3) && !(M64(e + 0x58) & 0x800000)) continue; /* the other path is a virtual call */
+                /* the original */
+                memcpy(&arena, &snap, sizeof arena);
+                M64(ptrVar) = (uint64_t)arena.ptrpool; M64(entVar) = (uint64_t)arena.entpool; M64(bigVar) = (uint64_t)arena.big; M64(movVar) = arena.movinghead;
+                { CPU t = cpu; t.x[0] = e; orig(&t); }
+                arena.movinghead = M64(movVar);
+                memcpy(&after, &arena, sizeof arena);
+                /* the port */
+                memcpy(&arena, &snap, sizeof arena);
+                M64(movVar) = arena.movinghead;
+                { CPU t = cpu; t.x[0] = e; rt_call(&t, G_BASE + entry); }
+                arena.movinghead = M64(movVar);
+                if (memcmp(&arena, &after, sizeof arena)) { diff++; rt_log("porttest: entity list port 0x%llx differs in round %d\n", (unsigned long long)entry, i); }
+                memcpy(&arena, &snap, sizeof arena);
+            }
+        }
+        M64(ptrVar) = keepPtr; M64(entVar) = keepEnt; M64(bigVar) = keepBig; M64(movVar) = keepMov;
+        rt_log("porttest: entity list ports, %d differing runs of 3000 rounds\n", diff);
+    }
     /* more CPed ports (recomp/engine/src/pedx.rs) on random peds, with fake object and stats pools */
     {
         static uint8_t ped[0xe00], veh[0x400], other[0x400], matrix[0x80], pos[16], mate[0x900], ent[0x400], objects[8 * 0x270], oflags[8];

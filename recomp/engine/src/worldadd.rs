@@ -1,0 +1,189 @@
+//! Entity list management, rewritten from libGame.so 2.4.379 (behaviour unchanged): `CWorld::Add` / `Remove`,
+//! `CPhysical::AddToMovingList` / `RemoveFromMovingList` / `Remove`.
+//!
+//! CEntity: +0 vtable (slot 0 Add, slot 8 Remove), +0x58 u64 flags (bits 2-3: model reference kind, bit 23: lives in the
+//! big-building lists), +0x5d flags (bit 4: not in the moving list), +0x7e u8 big-building list index, +0x84 model index,
+//! +0x118 first CEntryInfoNode (the sector lists the physical object is in), +0x120 its CPtrNode in the moving list.
+//! CPtrNode: {entity, previous at +8, next at +0x10}, 0x18 bytes from a pool (alloc 0x357104, free 0x35719c).
+//! CEntryInfoNode: {CPtrList *, CPtrNode *, ?, previous at +0x18, next at +0x20}, 0x28 bytes from a pool (free 0x3331cc).
+//!
+//! These allocate and free pool nodes through the recompiled pool functions, whose state a shadow run could not undo, so
+//! they are not shadow-verified at run time: rt/porttest.c runs the original and the port on two copies of the same
+//! random world and compares the resulting lists and pools.
+
+use crate::cpu::Cpu;
+use crate::guest::{call, call_ptr};
+use crate::mem::*;
+
+const GOT_STREAMING_OBJECT: u64 = 0x7f9098;
+const GOT_BIG_BUILDING_LISTS: u64 = 0x7fa850; // CPtrNode *[] *
+const GOT_MOVING_LIST: u64 = 0x7f9e08; // CPtrNode * (head)
+
+const PTR_NODE_NEW: u64 = 0x357104;
+const PTR_NODE_DELETE: u64 = 0x35719c;
+const ENTRY_NODE_DELETE: u64 = 0x3331cc;
+const STREAMING_REF: u64 = 0x30f948; // (object, model index, add)
+
+const FLAG_BIG_BUILDING: u64 = 1 << 23;
+
+unsafe fn add_to_moving_list(c: *mut Cpu, entity: u64) {
+    if r64(entity + 0x120) != 0 || r8(entity + 0x5d) & 0x10 != 0 {
+        return;
+    }
+    let node = call(c, PTR_NODE_NEW, &[]).0;
+    let head_var = got(GOT_MOVING_LIST);
+    w64(node, entity);
+    w64(entity + 0x120, node);
+    let head = r64(head_var);
+    w64(node + 8, 0);
+    w64(node + 0x10, head);
+    if head != 0 {
+        w64(head + 8, node);
+    }
+    w64(head_var, node);
+}
+
+unsafe fn remove_from_moving_list(c: *mut Cpu, entity: u64) {
+    let node = r64(entity + 0x120);
+    if node == 0 {
+        return;
+    }
+    let head_var = got(GOT_MOVING_LIST);
+    if r64(head_var) == node {
+        w64(head_var, r64(node + 0x10));
+    }
+    let prev = r64(node + 8);
+    if prev != 0 {
+        w64(prev + 0x10, r64(node + 0x10));
+    }
+    let next = r64(node + 0x10);
+    if next != 0 {
+        w64(next + 8, r64(node + 8));
+    }
+    let node = r64(entity + 0x120);
+    if node != 0 {
+        call(c, PTR_NODE_DELETE, &[node]);
+    }
+    w64(entity + 0x120, 0);
+}
+
+/// Physical objects that move are tracked in the moving list; static ones and the model kinds below are not.
+fn in_moving_list_kind(flags: u64) -> bool {
+    (flags | 8) & 0xe != 0xa
+}
+
+// CPhysical::AddToMovingList(), RemoveFromMovingList()
+#[no_mangle]
+pub unsafe extern "C" fn G_34842c(c: *mut Cpu) {
+    add_to_moving_list(c, (*c).x[0]);
+}
+#[no_mangle]
+pub unsafe extern "C" fn G_348484(c: *mut Cpu) {
+    remove_from_moving_list(c, (*c).x[0]);
+}
+
+// CWorld::Add(CEntity *)
+#[no_mangle]
+pub unsafe extern "C" fn G_37359c(c: *mut Cpu) {
+    let e = (*c).x[0];
+    let mut flags = r64(e + 0x58);
+    if flags & 0xc == 4 {
+        call(c, STREAMING_REF, &[got(GOT_STREAMING_OBJECT), r32(e + 0x84) as u64, 1]);
+        flags = r64(e + 0x58);
+    }
+    if flags & FLAG_BIG_BUILDING == 0 {
+        call_ptr(c, r64(r64(e)), &[e]);
+    } else {
+        let node = call(c, PTR_NODE_NEW, &[]).0;
+        w64(node, e);
+        let index = r8(e + 0x7e) as u64;
+        w64(node + 8, 0);
+        let lists = r64(got(GOT_BIG_BUILDING_LISTS));
+        let head = r64(lists + index * 8);
+        w64(node + 0x10, head);
+        if r64(lists + index * 8) != 0 {
+            w64(r64(lists + index * 8) + 8, node);
+        }
+        w64(lists + index * 8, node);
+    }
+    let flags = r64(e + 0x58);
+    if in_moving_list_kind(flags) && flags & 0x1000_0000_0800 == 0 {
+        add_to_moving_list(c, e);
+    }
+}
+
+// CWorld::Remove(CEntity *)
+#[no_mangle]
+pub unsafe extern "C" fn G_373250(c: *mut Cpu) {
+    let e = (*c).x[0];
+    let mut flags = r64(e + 0x58);
+    if flags & 0xc == 4 {
+        call(c, STREAMING_REF, &[got(GOT_STREAMING_OBJECT), r32(e + 0x84) as u64, 0]);
+        flags = r64(e + 0x58);
+    }
+    if flags & FLAG_BIG_BUILDING == 0 {
+        call_ptr(c, r64(r64(e) + 8), &[e]);
+    } else {
+        let var = got(GOT_BIG_BUILDING_LISTS);
+        let mut node = r64(r64(var) + r8(e + 0x7e) as u64 * 8);
+        while node != 0 {
+            let next = r64(node + 0x10);
+            if r64(node) == e {
+                let slot = r64(var) + r8(e + 0x7e) as u64 * 8;
+                if r64(slot) == node {
+                    w64(slot, next);
+                }
+                let prev = r64(node + 8);
+                if prev != 0 {
+                    w64(prev + 0x10, r64(node + 0x10));
+                }
+                let following = r64(node + 0x10);
+                if following != 0 {
+                    w64(following + 8, r64(node + 8));
+                }
+                call(c, PTR_NODE_DELETE, &[node]);
+            }
+            node = next;
+        }
+    }
+    let flags = r64(e + 0x58);
+    if in_moving_list_kind(flags) && flags & 0x1fff_0000_0800 == 0 {
+        remove_from_moving_list(c, e);
+    }
+}
+
+// CPhysical::Remove(): take the object out of every sector list it is in and free its entry nodes
+#[no_mangle]
+pub unsafe extern "C" fn G_347d78(c: *mut Cpu) {
+    let this = (*c).x[0];
+    let mut entry = r64(this + 0x118);
+    while entry != 0 {
+        let (list, node) = (r64(entry), r64(entry + 8));
+        if r64(list) == node {
+            w64(list, r64(node + 0x10));
+        }
+        let prev = r64(node + 8);
+        if prev != 0 {
+            w64(prev + 0x10, r64(node + 0x10));
+        }
+        let next = r64(node + 0x10);
+        if next != 0 {
+            w64(next + 8, r64(node + 8));
+        }
+        call(c, PTR_NODE_DELETE, &[node]);
+        let following = r64(entry + 0x20);
+        if r64(this + 0x118) == entry {
+            w64(this + 0x118, following);
+        }
+        let before = r64(entry + 0x18);
+        if before != 0 {
+            w64(before + 0x20, r64(entry + 0x20));
+        }
+        let after = r64(entry + 0x20);
+        if after != 0 {
+            w64(after + 0x18, r64(entry + 0x18));
+        }
+        call(c, ENTRY_NODE_DELETE, &[entry]);
+        entry = following;
+    }
+}

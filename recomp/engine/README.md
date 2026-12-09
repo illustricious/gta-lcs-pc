@@ -303,3 +303,18 @@ Build it with `--remap-path-prefix` for the repository folder and your home fold
   change (`<=` for `<` in the radius test) was not caught, as exact ties never happen with random floats.
 - Verified lists are limited to the first 600 entities, and an output array over 8000 entries falls back to unchecked.
 
+## Entity lists (9 Dec 2026, `worldadd.rs`)
+- 5 ports: `CWorld::Add` / `Remove` (0x37359c, 0x373250), `CPhysical::AddToMovingList` / `RemoveFromMovingList`
+  (0x34842c, 0x348484) and `CPhysical::Remove` (0x347d78). They link and unlink pool nodes (`CPtrNode`, 0x18 bytes, and
+  `CEntryInfoNode`, 0x28 bytes) and call the recompiled pool functions (0x357104 new, 0x35719c / 0x3331cc delete), the
+  streaming reference counter (0x30f948) and the entity's own virtual Add / Remove. Behaviour unchanged.
+- `CWorld::Remove` removes every node of the entity from its big-building list, not just the first.
+- **Not shadow-verified at run time.** A shadow run cannot undo pool allocations, so the ports do not use `LCS_RS_VERIFY`.
+  Instead `rt/porttest.c` builds 3000 random worlds (entities with random flags, nodes allocated from the real pool
+  functions on fake pools, hand-built sector entry chains), runs the original on a copy and the port on another copy of the
+  same snapshot, and requires the whole arena (lists, nodes, both pools, even stale bytes) to be identical. Two
+  conditions broken on purpose gave 77 differing runs.
+- The path where the entity's flags request a model reference (flags bits 2-3 = 1, which calls the streaming counter) and
+  the virtual Add / Remove path are not in that test, since their callees cannot be repeated on a copy. They were exercised
+  in a 3000-frame street session (10M verified port calls overall, no exception, normal render).
+
