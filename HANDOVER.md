@@ -19,7 +19,7 @@ The game boots to gameplay and plays: title, legal screens, menu, new game, load
 | Input | SDL3 gamepad, keyboard and mouse camera. Bindings are editable in the menu. |
 | Menu | Host-drawn main/pause menu in `rt/frontend.c`. It uses the original fonts, sprites, sounds and actions, and shows the live map in the pause pane. |
 | Display | Windowed, borderless and exclusive modes; Alt+Enter / F11; resizable window. |
-| Rust engine ports | `recomp/engine` (no_std staticlib) replaces hooked functions. 181 of 12,760 named functions are ported (about 1.4%; game logic 168 of 4,588), shadow-verified. Count with `recomp/tools/rust_progress.py <libGame.so>`. See [recomp/engine/README.md](recomp/engine/README.md). |
+| Rust engine ports | `recomp/engine` (no_std staticlib) replaces hooked functions. 245 of 12,760 named functions are ported (about 1.9%; game logic 222 of 4,588), shadow-verified. Count with `recomp/tools/rust_progress.py <libGame.so>`. See [recomp/engine/README.md](recomp/engine/README.md). |
 | Distribution | `LCS-PC-Setup.exe` builds the game on the player's PC from their own APKs (see [recomp/installer/README.md](recomp/installer/README.md)). |
 
 ## Repository map
@@ -52,6 +52,15 @@ The game boots to gameplay and plays: title, legal screens, menu, new game, load
 - After changing `a64.py`, run `python recomp/tools/difftest.py <lib.so> build/difftest` to check the translator.
 - Unattended runs: `--size 1280 720 --frames N --press F BUTTON --shots N build/shots/x%04u.bmp`, then `python recomp/tools/bmp2png.py`. With a save present, `--press 700 0 --press 1900 0` dismisses the title and presses CONTINUE.
 - Host code that calls guest code (sounds, native buttons) must save and restore the `CPU`. A clobbered x0 crashed native menu pages.
+
+## Rust migration state
+
+Only the game functions in `recomp/engine` are Rust. Everything else is still C:
+
+- **Translator:** `lift.py` and `a64.py` are Python and emit C for the whole ARM64 → x64 layer.
+- **Runtime:** `recomp/rt/*.c` (CPU state, libc/Android/JNI shims, audio, frontend, present, timing).
+- **Not ported yet:** the 4 velocity (root motion) bone callbacks `0x2e97e4`, `0x2e9a88`, `0x2e9dc8`, `0x2ea0ac`. They still run as recompiled C. Porting them needs a random test with a fake clump; the flag 8 path of the bone callbacks is only exercised in play.
+- Rust ports call back into recompiled code through `guest::call` / `call_f`, so hooks still apply.
 
 ## Decisions
 
