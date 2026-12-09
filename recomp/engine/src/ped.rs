@@ -82,7 +82,7 @@ unsafe fn can_return_to_state(p: u64) -> bool {
     i > 0x1d || 0x1fef_3bfeu32 >> i & 1 != 0
 }
 
-unsafe fn weapon_info(c: *mut Cpu, kind: u64) -> u64 {
+pub(crate) unsafe fn weapon_info(c: *mut Cpu, kind: u64) -> u64 {
     call(c, GET_WEAPON_INFO, &[kind]).0
 }
 

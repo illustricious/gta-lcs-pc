@@ -184,3 +184,14 @@ cargo build --release --target x86_64-pc-windows-gnu --manifest-path recomp/engi
 ```
 
 Build it with `--remap-path-prefix` for the repository folder and your home folder (set through `CARGO_ENCODED_RUSTFLAGS`), so no local paths end up in the library. Then copy `liblcs_engine.a` into `prebuilt/`.
+
+## CPlayerPed and CWeapon (9 Dec 2026, `player.rs`)
+- 14 more ports: sprint energy (RestoreSprintEnergy, UseSprintEnergy), AnnoyPlayerPed, ClearAdrenaline, UpdatePickupTimer,
+  RemoveUberPickup, GetPlayerInfoForThisPlayerPed, the aiming queries (IsTargetFreeAimTarget,
+  MovementDisabledBecauseOfTargeting, IsThisPedAnAimingPriority) and CWeapon IsTypeMelee / IsType2Handed /
+  HasWeaponAmmoToBeUsed / Reload. Behaviour unchanged.
+- Verified: a scripted session (12.2M port calls overall) and 6000 random rounds (`LCS_PORT_TEST=1`) with 0 mismatches.
+  The three functions that call `GetWeaponInfo` (MovementDisabledBecauseOfTargeting, IsTypeMelee, Reload) are only
+  covered by play, not by random tests (a random weapon type would crash the table lookup).
+- `verify::port_regions` pitfall: never repeat a region in the list (the memory is restored between the two runs, so a
+  duplicate compares against the wrong snapshot); pad with `(0, 0)`.

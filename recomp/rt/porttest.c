@@ -252,4 +252,39 @@ void port_test(CPU *c) {
         }
         rt_log("porttest: 6000 rounds of the ped ports done\n");
     }
+    /* player ped and weapon ports (recomp/engine/src/player.rs) that need no weapon data */
+    {
+        static uint8_t ped[0xe00], other[0x900], stats[0x40], weapon[0x20];
+        static const uint64_t plain[] = {0x46086c, 0x461258, 0x4612c4, 0x461964, 0x461910, 0x45f640};
+        for (int i = 0; i < 6000; i++) {
+            for (unsigned k = 0; k < sizeof ped; k++) ped[k] = (uint8_t)rnd(256);
+            for (unsigned k = 0; k < sizeof other; k++) other[k] = (uint8_t)rnd(256);
+            for (unsigned k = 0; k < sizeof stats; k++) stats[k] = (uint8_t)rnd(256);
+            for (unsigned k = 0; k < sizeof weapon; k++) weapon[k] = (uint8_t)rnd(256);
+            for (int k = 0xc2c; k < 0xc38; k += 4) MF32((uint64_t)ped + k) = pick(-300.0f, 2100.0f);
+            M32((uint64_t)ped + 0xc68) = rnd(3) ? rnd(100) : 0;
+            M8((uint64_t)ped + 0xc6f) = (uint8_t)rnd(2);
+            M64((uint64_t)ped + 0x658) = (uint64_t)stats;
+            M64((uint64_t)ped + 0x7d0) = rnd(3) ? (uint64_t)other : 0;
+            M64((uint64_t)ped + 0xda8) = rnd(2) ? M64((uint64_t)ped + 0x7d0) : rnd(2) ? (uint64_t)other : 0;
+            M64((uint64_t)ped + 0x610) = rnd(2) ? (uint64_t)other : 0;
+            M32((uint64_t)other + 0x3a8) = rnd(2);
+            M32((uint64_t)other + 0x270) = rnd(12);
+            M64((uint64_t)other + 0x278) = rnd(2) ? (uint64_t)ped : 0;
+            M64((uint64_t)other + 0x7d0) = rnd(2) ? (uint64_t)ped : 0;
+            M32((uint64_t)other + 0x3dc) = rnd(2) ? 0x27 : rnd(0x48);
+            M32((uint64_t)weapon) = rnd(0x30);
+            M32((uint64_t)weapon + 0xc) = rnd(2) ? 0 : rnd(100);
+            CPU keep = *c;
+            for (unsigned k = 0; k < sizeof plain / sizeof *plain; k++) call(c, plain[k], (uint64_t)ped, 0, 0, 0);
+            c->v[0].f[0] = pick(-3.0f, 3.0f);
+            call(c, 0x45cc28, (uint64_t)ped, 0, 0, 0);
+            *c = keep;
+            call(c, 0x460ca8, (uint64_t)ped, (uint64_t)other, 0, 0);
+            call(c, 0x46128c, (uint64_t)ped, rnd(4), 0, 0);
+            call(c, 0x513634, (uint64_t)weapon, 0, 0, 0);
+            call(c, 0x514468, (uint64_t)weapon, 0, 0, 0);
+        }
+        rt_log("porttest: 6000 rounds of the player and weapon ports done\n");
+    }
 }

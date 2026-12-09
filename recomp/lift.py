@@ -63,6 +63,9 @@ HOST_HOOKS = {'G': {0x370b30, 0x527bf4, 0x41e0cc, 0x48ca2c, 0x4106e8,
                     0x41a628, 0x41b178, 0x41b1ac, 0x41b3f0, 0x41b6a4, 0x41c24c, 0x41cecc, 0x425314, 0x41de58, 0x41e4e8,
                     0x42b25c, 0x42b27c, 0x42cbe0, 0x42cc00, 0x434ab0, 0x435fbc, 0x448b80, 0x457248, 0x41b1bc, 0x41b370,
                     0x422058, 0x42a020, 0x433dd0, 0x435f04, 0x435f34, 0x434700,
+                    # CPlayerPed / CWeapon queries and small state changes (recomp/engine/src/player.rs)
+                    0x46086c, 0x45f83c, 0x460ca8, 0x461258, 0x45cc28, 0x45f640, 0x46128c, 0x4612c4, 0x461964, 0x461910,
+                    0x513610, 0x513634, 0x514468, 0x508f60,
                     0x331460, 0x463948, 0x46585c,  # ped and car fade-in (recomp/engine/src/fade.rs)
                     0x328188,  # CCamera::Process: car and ped generation distance x draw distance (recomp/engine/src/camera.rs)
                     0x543b7c,  # Touchscreen::Render: on-screen controls hidden (rt/tweaks.c)

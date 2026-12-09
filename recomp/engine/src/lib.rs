@@ -27,6 +27,7 @@ mod transmission;
 #[macro_use]
 mod vehicle;
 mod ped; // after vehicle: uses its query! macro
+mod player; // CPlayerPed and CWeapon, uses query!
 pub mod verify;
 mod wheel;
 
