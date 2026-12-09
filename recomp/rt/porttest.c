@@ -394,4 +394,68 @@ void port_test(CPU *c) {
         }
         rt_log("porttest: 6000 rounds of the path ports done\n");
     }
+    /* more CPed ports (recomp/engine/src/pedx.rs) on random peds, with fake object and stats pools */
+    {
+        static uint8_t ped[0xe00], veh[0x400], other[0x400], matrix[0x80], pos[16], mate[0x900], ent[0x400], objects[8 * 0x270], oflags[8];
+        static uint64_t stats[16], pool[2];
+        uint64_t statvar = M64(G_BASE + 0x7fb5d8), objvar = M64(G_BASE + 0x7f9a40);
+        uint64_t keepStats = M64(statvar), keepObjs = M64(objvar);
+        uint32_t now = M32(M64(G_BASE + 0x7f9208));
+        for (int k = 0; k < 16; k++) stats[k] = 0x1000u * (unsigned)(k + 1);
+        pool[0] = (uint64_t)objects;
+        pool[1] = (uint64_t)oflags;
+        M64(statvar) = (uint64_t)stats;
+        M64(objvar) = (uint64_t)pool;
+        for (int i = 0; i < 6000; i++) {
+            for (unsigned k = 0; k < sizeof ped; k++) ped[k] = (uint8_t)rnd(256);
+            for (unsigned k = 0; k < sizeof veh; k++) veh[k] = (uint8_t)rnd(256);
+            for (unsigned k = 0; k < sizeof ent; k++) ent[k] = (uint8_t)rnd(256);
+            for (unsigned k = 0; k < sizeof matrix; k++) matrix[k] = (uint8_t)rnd(256);
+            for (int k = 0; k < 8; k++) oflags[k] = (uint8_t)rnd(256);
+            M64((uint64_t)ped + 0x610) = rnd(4) ? (uint64_t)veh : 0;
+            M32((uint64_t)veh + 0x3a8) = rnd(4) ? 5 : rnd(8);
+            M16((uint64_t)veh + 0x7c) = (uint16_t)(rnd(4) ? 0xcb + rnd(10) : rnd(65536));
+            M32((uint64_t)ped + 0x650) = rnd(2) ? (uint32_t[]){5, 0x14, 0x15}[rnd(3)] : rnd(0x20);
+            M16((uint64_t)ped + 0x7c) = (uint16_t)(rnd(2) ? 0x1a : rnd(65536));
+            M64((uint64_t)ped + 0x550) = rnd(3) ? (uint64_t)matrix : 0;
+            M64((uint64_t)ped + 0x280) = rnd(2) ? (uint64_t)ent : 0;
+            M64((uint64_t)ped + 0x8a8) = rnd(3) ? 0 : 1;
+            M32((uint64_t)ped + 0x3dc) = rnd(3) ? rnd(0x40) : rnd(2) ? 0x36 : 0x37;
+            M32((uint64_t)ped + 0x270) = rnd(0x40);
+            M32((uint64_t)ped + 0x274) = rnd(4) ? rnd(0x40) : M32((uint64_t)ped + 0x270);
+            M32((uint64_t)ped + 0x370) = rnd(2) ? (rnd(2) ? 0x2d : 0x30) : rnd(0x40);
+            M32((uint64_t)ped + 0x818) = now + rnd(3) - 1;
+            M32((uint64_t)ped + 0x8e0) = rnd(2) ? 0xffffffffu : rnd(100);
+            MF32((uint64_t)ped + 0x40) = pick(-5.0f, 5.0f);
+            MF32((uint64_t)ped + 0x44) = pick(-5.0f, 5.0f);
+            MF32((uint64_t)ped + 0x288) = pick(-5.0f, 5.0f);
+            MF32((uint64_t)ped + 0x28c) = pick(-5.0f, 5.0f);
+            for (int k = 0; k < 4; k++) {
+                static const unsigned slots[] = {0xc58, 0xc5c, 0xc60, 0xc64};
+                M32((uint64_t)ped + slots[k]) = rnd(5) ? ((uint32_t)rnd(8) << 8) | (oflags[rnd(8)] & 0xff) : rnd(3) ? 0 : (uint32_t)(0 - rnd(5));
+            }
+            for (int k = 0; k < 6; k++) M64((uint64_t)ped + 0xd28 + 8 * k) = rnd(3) ? (uint64_t)mate + 0x10 * rnd(3) : 0;
+            MF32((uint64_t)pos + 0) = pick(-5.0f, 5.0f);
+            MF32((uint64_t)pos + 4) = pick(-5.0f, 5.0f);
+            MF32((uint64_t)pos + 8) = pick(-5.0f, 5.0f);
+            uint64_t P = (uint64_t)ped;
+            callx(c, 0x41a610, P, rnd(16), 0, 0, 0, 0, 0);
+            callx(c, 0x42c1e0, P, 0, 0, 0, 0, 0, 0);
+            callx(c, 0x435538, P, rnd(65536), 0, 0, 0, 0, 0);
+            callx(c, 0x435508, P, rnd(65536), rnd(5000), 0, 0, 0, 0);
+            callx(c, 0x41c3e8, P, rnd(2), rnd(2), 0, 0, 0, pick(0.0f, 3.0f));
+            callx(c, 0x435f78, P, rnd(2) ? 0x11 + rnd(2) : rnd(0x40), 0, 0, 0, 0, 0);
+            callx(c, 0x436fc4, P, rnd(5) ? 0x2f : rnd(0x40), rnd(256), 0, 0, 0, 0);
+            callx(c, 0x435730, P, 0, 0, 0, 0, 0, 0);
+            callx(c, 0x43383c, P, (uint64_t)pos, 0, 0, 0, 0, 0);
+            callx(c, 0x431dd0, 0, P, 0, 0, 0, 0, 0);
+            callx(c, 0x460ef4, P, rnd(100), 0, 0, 0, 0, 0);
+            uint64_t m = M64(P + 0xd28 + 8 * rnd(6));
+            callx(c, 0x4617b0, P, m ? m : (uint64_t)mate, 0, 0, 0, 0, 0);
+            callx(c, 0x43aa64, P, 0, 0, 0, 0, 0, pick(0.0f, 8.0f));
+        }
+        M64(statvar) = keepStats;
+        M64(objvar) = keepObjs;
+        rt_log("porttest: 6000 rounds of the more-ped ports done\n");
+    }
 }

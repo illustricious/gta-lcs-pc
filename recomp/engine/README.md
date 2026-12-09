@@ -211,3 +211,11 @@ Build it with `--remap-path-prefix` for the repository folder and your home fold
 - Verified with 6000 random rounds of nodes and link tables (`LCS_PORT_TEST=1`) and a scripted session (11.2M port calls
   overall), 0 mismatches.
 - Pitfall found on the way: `0x42200000` is 40.0, not 10.0. Check float literals with `struct.unpack` before porting.
+
+## More CPed / CPlayerPed (9 Dec 2026, `pedx.rs`)
+- 13 ports found by filtering the unported CPed functions for bodies without calls (`bl`/`blr`/PLT tail calls): SetPedStats,
+  HoldPosition, UpdateHoldPosition, TeamId, Say, SetLookFlag, ForceStoredObjective, SetObjective, AdjustFrontSeatPosition,
+  FinishDieAnimCB, HaveReachedNextPointOnRoute, and CPlayerPed MakeObjectTargettable / RemovePedFromMeleeList.
+- Verified with 6000 random rounds (fake object and stats pools swapped in through their global pointer) and a scripted
+  session (11.1M port calls overall), 0 mismatches.
+- The remaining small CPed functions all call other game functions (animation, PLT helpers); porting them needs those first.
