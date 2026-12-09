@@ -195,3 +195,11 @@ Build it with `--remap-path-prefix` for the repository folder and your home fold
   covered by play, not by random tests (a random weapon type would crash the table lookup).
 - `verify::port_regions` pitfall: never repeat a region in the list (the memory is restored between the two runs, so a
   duplicate compares against the wrong snapshot); pad with `(0, 0)`.
+
+## CWorld (9 Dec 2026, `world.rs`)
+- 5 ports: GetClosestSirenVehicle, FindPlayerSlotWithPedPointer (shadow-verified), and three sweeps over the entity
+  pools: SetAllCarsCanBeDamaged, StopAllLawEnforcersInTheirTracks, ClearScanCodes.
+- The sweeps only store constants into pool objects, so a shadow run would compare nothing. `LCS_PORT_TEST=1` instead runs
+  the original and the port on two copies of random pools (300 rounds, 0 differences); a scripted session had 0 mismatches
+  over 10.7M port calls.
+- Not ported: the CWorld functions that call into collision or the entity vtables (FindGroundZ*, Add, Remove, ...).

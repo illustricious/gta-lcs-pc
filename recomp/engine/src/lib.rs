@@ -28,6 +28,7 @@ mod transmission;
 mod vehicle;
 mod ped; // after vehicle: uses its query! macro
 mod player; // CPlayerPed and CWeapon, uses query!
+mod world; // CWorld
 pub mod verify;
 mod wheel;
 

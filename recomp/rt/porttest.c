@@ -287,4 +287,57 @@ void port_test(CPU *c) {
         }
         rt_log("porttest: 6000 rounds of the player and weapon ports done\n");
     }
+    /* CWorld sweeps (recomp/engine/src/world.rs): the original and the port run on two copies of random pools */
+    {
+        extern void G_37de54_orig(CPU *), G_37e8a8_orig(CPU *), G_378ef4_orig(CPU *);
+        enum { SLOTS = 7, SECT = 10000 };
+        static uint8_t objA[SLOTS * 0x7b0 + 16], objB[SLOTS * 0x7b0 + 16], flagA[SLOTS], flagB[SLOTS];
+        static uint8_t secA[SECT * 0x58];
+        static uint8_t ents[16][0x100], saved[16][0x100], after[16][0x100];
+        static uint64_t nodes[128][3];
+        static uint64_t poolA[3], poolB[3];
+        uint64_t var = M64(G_BASE + 0x7f9720), secvar = M64(G_BASE + 0x7f9838);
+        uint64_t keepPool = M64(var), keepSec = M64(secvar);
+        int bad = 0;
+        for (int i = 0; i < 300; i++) {
+            for (unsigned k = 0; k < sizeof objA; k++) objA[k] = (uint8_t)rnd(256);
+            memcpy(objB, objA, sizeof objA);
+            for (int k = 0; k < SLOTS; k++) flagA[k] = flagB[k] = (uint8_t)(rnd(3) ? rnd(128) : 0x80 + rnd(128));
+            poolA[0] = (uint64_t)objA; poolA[1] = (uint64_t)flagA; ((int32_t *)poolA)[4] = (int32_t)(rnd(5) ? SLOTS : rnd(4));
+            poolB[0] = (uint64_t)objB; poolB[1] = (uint64_t)flagB; ((int32_t *)poolB)[4] = ((int32_t *)poolA)[4];
+            uint64_t arg = rnd(4);
+            for (int w = 0; w < 2; w++) {
+                uint64_t entry = w == 0 ? 0x37de54 : 0x37e8a8;
+                M64(var) = (uint64_t)poolA;
+                CPU keep = *c;
+                c->x[0] = arg;
+                (w == 0 ? G_37de54_orig : G_37e8a8_orig)(c);
+                *c = keep;
+                M64(var) = (uint64_t)poolB;
+                call(c, entry, arg, 0, 0, 0);
+                if (memcmp(objA, objB, sizeof objA)) bad++;
+            }
+            /* scan codes: sectors with lists of nodes pointing to random entities; the port runs on a restored copy */
+            memset(secA, 0, sizeof secA);
+            for (int e = 0; e < 16; e++) for (int k = 0; k < 0x100; k++) ents[e][k] = (uint8_t)rnd(256);
+            for (int k = 0; k < 40; k++) {
+                static const int lists[] = {0x00, 0x28, 0x38, 0x18, 0x48};
+                uint64_t *head = (uint64_t *)(secA + (size_t)rnd(SECT) * 0x58 + lists[rnd(5)]);
+                for (int n = 0; n < 3; n++) {
+                    uint64_t *nd = nodes[k * 3 + n];
+                    nd[0] = (uint64_t)ents[rnd(16)]; nd[1] = 0; nd[2] = *head; *head = (uint64_t)nd;
+                }
+            }
+            memcpy(saved, ents, sizeof ents);
+            M64(secvar) = (uint64_t)secA;
+            { CPU keep = *c; G_378ef4_orig(c); *c = keep; }
+            memcpy(after, ents, sizeof ents);
+            memcpy(ents, saved, sizeof ents);
+            call(c, 0x378ef4, 0, 0, 0, 0);
+            if (memcmp(after, ents, sizeof ents)) bad++;
+        }
+        M64(var) = keepPool;
+        M64(secvar) = keepSec;
+        rt_log("porttest: CWorld sweeps, %d differing runs of 300\n", bad);
+    }
 }
