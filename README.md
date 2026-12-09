@@ -73,9 +73,24 @@ Everything is in the in-game **Settings → Graphics** menu and in `lcs.ini`:
 
 The engine always renders at the desktop resolution into an off-screen framebuffer. That image is scaled (letterboxed) into the window, so the window can be resized at any time.
 
+### Trainer (F10)
+
+Tick "Trainer menu" in the installer (or set `trainer=1` in `lcs.ini`). In game, **F10** opens a menu with four pages:
+
+| Page | What it does |
+| --- | --- |
+| TIME | Set the hour and minute (left/right changes the value), or jump to morning, noon, evening or night |
+| TELEPORT | Move the player to the centre of a district (Portland, Staunton Island, Shoreside Vale). Get out of vehicles first. |
+| SPAWN VEHICLE | Every car and bike of the game; it appears six units in front of you |
+| CHARACTER | Change the player's model to any of the game's pedestrians |
+
+Up/Down choose, Enter selects, Backspace goes back, F10 or Esc closes. A gamepad works too (D-pad, A, B) while the menu is open. The game keeps running behind it, and all keys go to the menu until it is closed.
+
 ### Detailed buildings farther away (experimental)
 
-The distance at which buildings change from the simple to the detailed model is baked into the world data. The installer has an option, off by default, that re-bakes that data on your PC into `mods/lod` (about 3 GB). Your game files are not modified. To switch it off, rename `mods/lod` to `mods/_lod`; running the installer without the option removes it.
+The installer unpacks the game's data file into loose files in `mods/game` (about 940 files: pictures, sound, text and the world data; the thousands of small streamed pieces stay inside `data/assets/data_main.wad`, which is slimmed down to match). `INDEX.csv` there lists every file. The game reads a loose file in place of the same file in the data file, so you can edit or replace them.
+
+The installer option "Detailed buildings farther away" (on by default, about 3 GB) additionally re-bakes the world data on your PC into those files, because the distance at which buildings change from the simple to the detailed model is baked into it. Run the installer again without the option to go back. Do not delete `mods/game`: the slimmed data file depends on it.
 
 It has had only scripted testing: expect possible missing or doubled buildings.
 

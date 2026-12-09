@@ -4,6 +4,7 @@
 #include "rt.h"
 #include "platform.h"
 #include "tweaks.h"
+#include "trainer.h"
 #include <stdio.h>
 #include <math.h>
 #include <stdlib.h>
@@ -705,6 +706,19 @@ static void text(CPU *c, const char *s, float x, float y, float scale, unsigned 
     c->v[0].f[0] = x; c->v[1].f[0] = y;
     rt_invoke(c, G + 0x4772fc, 2, (uint64_t)wide, 0ull);
 }
+/* The same helpers for the trainer overlay (trainer.c), drawn over the running game. */
+void host_ui_begin(CPU *c) {
+    call(c, 0x5339ec); /* original frontend render states */
+    call(c, 0x4a2ea0); /* initialise sprite buffer */
+    rt_invoke(c, G + 0x47563c, 1, 3ull);
+    call(c, 0x4755dc); call(c, 0x475628); call(c, 0x475598);
+    call(c, 0x475584); call(c, 0x4786a8); call(c, 0x47867c);
+    c->v[0].f[0] = 620; call(c, 0x4755a8);
+}
+void host_ui_rect(CPU *c, float x, float y, float w, float h, unsigned rgba) { rect(c, x, y, w, h, rgba); }
+void host_ui_text(CPU *c, const char *s, float x, float y, float scale, unsigned rgba) { text(c, s, x, y, scale, rgba); }
+void host_ui_end(CPU *c) { call(c, 0x476f1c); /* draw/flush text */ }
+
 /* The title prompt is a GXT string ("Tap To Continue"). Find its key by asking the engine's own
  * CText::Get for every key-shaped string in the module's rodata, then rewrite the text in place
  * with PC wording (it must not be longer than the original: strings are packed back to back). */

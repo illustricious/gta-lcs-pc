@@ -33,10 +33,13 @@ typedef struct Settings {
     int hud_hidden;      /* bit 0 whole HUD, 1 clock, 2 money, 3 health, 4 armour */
     int hud_modern;      /* health and armour ring, frameless weapon, clock above money */
     int touch_controls;  /* draw the Android on-screen controls */
+    int trainer;         /* 1 = the F10 trainer menu is available */
+    int pvs_culling;     /* 1 = the original per-zone visibility culling of world instances (hides trees and buildings when the camera moves); 0 = off */
+    int aniso;           /* anisotropic filtering level 1 (off) .. 16, applied to textures with mipmaps */
     int skid_fix;        /* clear the tyre "already skidding" mark before each wheel step */
     float spawn_fade;    /* seconds peds and cars take to fade in; 0 = the original behaviour */
 } Settings;
-static Settings cfg = {1, 28.0f, 1.0f, 0.0f, 1.0f, 1.0f, .fx = {0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f}, .skid_fix = 1, .spawn_fade = 0.5f};
+static Settings cfg = {1, 28.0f, 1.0f, 0.0f, 1.0f, 1.0f, .fx = {0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f}, .skid_fix = 1, .spawn_fade = 0.5f, .aniso = 16};
 static char ini_path[600];
 
 static const char *DEFAULT_INI =
@@ -87,6 +90,12 @@ static const char *DEFAULT_INI =
     "; seconds peds and cars take to fade in when they appear (the game does it in 8 frames, and not at all for peds); 0 = original\n"
     "spawn_fade=0.5\n"
     "skid_fix=1\n"
+    "; 1 = the original zone-based hiding of world objects (trees and buildings can vanish when the camera moves a little); 0 = off, draws more\n"
+    "pvs_culling=0\n"
+    "; anisotropic filtering: 1 (off), 2, 4, 8 or 16 (sharper textures at a slant, e.g. roads)\n"
+    "anisotropy=16\n"
+    "; 1 = F10 opens the trainer: time, teleport, spawn vehicle, change character\n"
+    "trainer=0\n"
     "; HUD style: legacy (the game's own) or modern (GTA IV style: health and armour ring around the radar)\n"
     "hud_style=legacy\n"
     "; HUD parts, 1 = shown: hud (everything, including messages), hud_clock, hud_money, hud_health, hud_armour\n"
@@ -168,6 +177,9 @@ void tweaks_set(const char *line, const char *val) {
     else if (!strcmp(line, "world_fade")) cfg.world_fade = (float)atof(val);
     else if (!strcmp(line, "touch_controls")) cfg.touch_controls = atoi(val);
     else if (!strcmp(line, "skid_fix")) cfg.skid_fix = atoi(val);
+    else if (!strcmp(line, "pvs_culling")) cfg.pvs_culling = atoi(val);
+    else if (!strcmp(line, "anisotropy")) cfg.aniso = atoi(val) < 1 ? 1 : atoi(val) > 16 ? 16 : atoi(val);
+    else if (!strcmp(line, "trainer")) cfg.trainer = atoi(val);
     else if (!strcmp(line, "spawn_fade")) cfg.spawn_fade = (float)atof(val);
     else if (!strcmp(line, "draw_distance")) cfg.draw_distance = (float)atof(val);
     else if (!strcmp(line, "res_scale")) cfg.res_scale = (float)atof(val);
@@ -520,8 +532,16 @@ static void tour(void) {
     tweaks_teleport_pending = 1;
 }
 
+int tweaks_trainer(void) { return cfg.trainer; }
+int tweaks_aniso(void) { const char *e = getenv("LCS_AF"); return e ? atoi(e) : cfg.aniso; } /* LCS_AF: test override */
+
 void tweaks_apply(CPU *c) {
+    { void trainer_tick(CPU *c); trainer_tick(c); }
     tour();
+    if (!cfg.pvs_culling || getenv("LCS_NOPVS")) { /* PVS::GetVisible (0x567a8c) skips its zone check when this flag byte is clear */
+        uint64_t f = M64(G_BASE + 0x7fe3a0);
+        if (f) *(uint8_t *)(f + 0x3d) = 0;
+    }
     { void port_test(CPU *c); port_test(c); }
     if (tweaks_teleport_pending) teleport(c);
     if (rt_verbose) timing_diag();

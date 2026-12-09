@@ -6,6 +6,7 @@
 #include "platform.h"
 #include "tweaks.h"
 #include "frontend.h"
+#include "trainer.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -340,6 +341,7 @@ static void button(int id, int down) {
     /* PC: any button dismisses the title prompt (the engine only listens for a tap) */
     if (down && frontend_title()) { title_touch = 1; touch("onTouchStart", plat.width * 0.5f, plat.height * 0.75f); return; }
     if (!down && title_touch) { title_touch = 0; touch("onTouchEnd", plat.width * 0.5f, plat.height * 0.75f); return; }
+    if (trainer_is_open()) { trainer_button(id == B_UP, id == B_DOWN, id == B_LEFT, id == B_RIGHT, id == B_A, id == B_B, down); return; }
     if (frontend_button(cpu, id, down)) return;
     int before = held[id];
     held[id] += down ? 1 : -1;
@@ -566,6 +568,7 @@ static void pump_events(void) {
             if (e.key.repeat) break;
             plat.pad_input = 0;
             int down = e.type == SDL_EVENT_KEY_DOWN;
+            if (trainer_key((int)e.key.scancode, down)) { if (trainer_take_changed()) release_all_input(); break; } /* F10 trainer */
             if (e.key.scancode == SDL_SCANCODE_ESCAPE) { if (!down && !frontend_back(cpu)) gta("onBackButtonPressed", 0, 0, 0, 0, 0); break; }
             if ((e.key.scancode == SDL_SCANCODE_F11 || ((e.key.scancode == SDL_SCANCODE_RETURN || e.key.scancode == SDL_SCANCODE_KP_ENTER) && (e.key.mod & SDL_KMOD_ALT)))) {
                 if (down) toggle_fullscreen(); /* Alt+Enter / F11: window <-> the last fullscreen mode */

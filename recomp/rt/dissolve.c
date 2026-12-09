@@ -152,3 +152,57 @@ void rt_dissolve_init(void) {
     const char *e = getenv("LCS_DISSOLVE_TEST"); /* tests: dither the whole scene at this level */
     if (e) cur_value = (float)atof(e);
 }
+
+/* Anisotropic filtering. The game only uses NEAREST and LINEAR (no mipmaps), so the host builds the mip chain of every
+ * texture the game uploads with pixel data (glGenerateMipmap) and switches its LINEAR minification to trilinear with
+ * anisotropy. Textures that are later re-specified without data (render targets) fall back to plain LINEAR.
+ * LCS_AFLOG=1 logs the setup. */
+#include "tweaks.h"
+enum { MAXTEX = 1 << 16 };
+static unsigned char has_mip[MAXTEX];
+static unsigned bound2d;
+static int af_init, maxaf;
+typedef void (__stdcall *fn_iif)(int, int, float);
+typedef void (__stdcall *fn_iii)(int, int, int);
+static void af_setup(void) {
+    if (af_init) return;
+    af_init = 1;
+    float m = 1.0f;
+    void (__stdcall *getf)(int, float *) = (void (__stdcall *)(int, float *))gl("glGetFloatv");
+    if (getf) getf(0x84FF, &m);
+    maxaf = (int)m;
+    if (maxaf > tweaks_aniso()) maxaf = tweaks_aniso();
+    if (rt_verbose || getenv("LCS_AFLOG")) fprintf(stderr, "anisotropy: level %d (driver max %d)\n", maxaf, (int)m);
+}
+static void af_apply(void) { /* the bound texture has a mip chain: trilinear + anisotropy */
+    fn_iii tpi = (fn_iii)gl("glTexParameteri");
+    fn_iif tpf = (fn_iif)gl("glTexParameterf");
+    if (tpi) tpi(0x0DE1, 0x2801, 0x2703);
+    if (tpf) tpf(0x0DE1, 0x84FE, (float)maxaf);
+}
+void rt_gl_bind_tex(int target, unsigned id) { if (target == 0x0DE1) bound2d = id; }
+void rt_gl_delete_tex(int n, uintptr_t ids) {
+    for (int i = 0; i < n; i++) { unsigned id = ((unsigned *)ids)[i]; if (id < MAXTEX) has_mip[id] = 0; }
+}
+void rt_gl_tex_image(int target, int level, uintptr_t pixels) {
+    af_setup();
+    if (maxaf <= 1 || target != 0x0DE1 || level != 0 || bound2d == 0 || bound2d >= MAXTEX) return;
+    fn_iii tpi = (fn_iii)gl("glTexParameteri");
+    if (!pixels) { /* render target or storage only: no chain */
+        if (has_mip[bound2d] && tpi) tpi(0x0DE1, 0x2801, 0x2601);
+        has_mip[bound2d] = 0;
+        return;
+    }
+    void (__stdcall *gen)(int) = (void (__stdcall *)(int))gl("glGenerateMipmap");
+    void (__stdcall *getiv)(int, int, int *) = (void (__stdcall *)(int, int, int *))gl("glGetTexParameteriv");
+    if (!gen || !getiv) return;
+    gen(0x0DE1);
+    has_mip[bound2d] = 1;
+    int f = 0;
+    getiv(0x0DE1, 0x2801, &f);
+    if (f == 0x2601) af_apply();
+}
+void rt_gl_tex_param(int target, int pname, float param) {
+    if (pname != 0x2801 || target != 0x0DE1 || !af_init || maxaf <= 1) return;
+    if ((int)param == 0x2601 && bound2d < MAXTEX && has_mip[bound2d]) af_apply();
+}

@@ -5,7 +5,8 @@
 ;   1. copies the game data from their own Android copy (lcs-data.exe: ADB, or APK files),
 ;   2. downloads a free toolchain (llvm-mingw, embeddable Python, capstone, pyelftools; checked by SHA-256),
 ;   3. recompiles their libGame.so into lcs.exe (recomp/build.py), then deletes the toolchain,
-;   4. optionally re-bakes their world data for farther building detail (worldtool.exe -> mods\lod).
+;   4. optionally turns on the F10 trainer menu (trainer=1 in lcs.ini),
+;   5. optionally re-bakes their world data for farther building detail (worldtool.exe -> mods\lod).
 ; Saves and settings live in Documents\Rockstar Games\GTA Liberty City Stories.
 
 #define AppName "GTA Liberty City Stories PC"
@@ -39,12 +40,13 @@ UninstallDisplayIcon={app}\lcs.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-; game data (~2.5 GB) plus the temporary toolchain and generated sources (~1.5 GB)
-ExtraDiskSpaceRequired=4200000000
+; game data (~2.5 GB), the temporary toolchain and generated sources (~1.5 GB), the loose game files and, if chosen, the detailed world (~4 GB)
+ExtraDiskSpaceRequired=8000000000
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-Name: "lod"; Description: "Detailed buildings farther away (experimental, needs about 3 GB more disk space)"; GroupDescription: "World detail:"; Flags: unchecked
+Name: "trainer"; Description: "Trainer menu (F10): spawn vehicles, change time, teleport, change character"; GroupDescription: "Extras:"; Flags: unchecked
+Name: "lod"; Description: "Detailed buildings farther away (experimental, needs about 3 GB more disk space)"; GroupDescription: "World detail:"
 
 [Files]
 Source: "{#Root}\build\installer\lcs-data.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -79,12 +81,14 @@ Filename: "{app}\lcs.exe"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: 
 
 ; a re-baked world from an earlier install: made again below if the option is still selected
 [InstallDelete]
+Type: filesandordirs; Name: "{app}\mods\game"
 Type: filesandordirs; Name: "{app}\mods\lod"
-Type: filesandordirs; Name: "{app}\mods\_lod.tmp"
+Type: filesandordirs; Name: "{app}\mods\_game.tmp"
 
 [UninstallDelete]
+Type: filesandordirs; Name: "{app}\mods\game"
 Type: filesandordirs; Name: "{app}\mods\lod"
-Type: filesandordirs; Name: "{app}\mods\_lod.tmp"
+Type: filesandordirs; Name: "{app}\mods\_game.tmp"
 ; game data, the built game, ADB tools and build leftovers; saves in Documents are kept
 Type: filesandordirs; Name: "{app}\data"
 Type: filesandordirs; Name: "{app}\platform-tools"
@@ -245,14 +249,41 @@ begin
   end;
 end;
 
-function BakeWorld: Boolean;
+function UnpackGame: Boolean;
 var
-  App: String;
+  App, Params: String;
   Code: Integer;
 begin
   App := ExpandConstant('{app}');
-  Result := Exec(App + '\worldtool.exe', 'install "' + App + '\data\assets\data_main.wad" "' + App + '\mods"', App,
-                 SW_SHOW, ewWaitUntilTerminated, Code) and (Code = 0);
+  Params := 'install "' + App + '\data\assets\data_main.wad" "' + App + '\mods" "' + App + '\data\lib\libGame.so"';
+  if WizardIsTaskSelected('lod') then
+    Params := Params + ' lod';
+  Result := Exec(App + '\worldtool.exe', Params, App, SW_SHOW, ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+
+{ Sets key=value in the game's lcs.ini (Documents), replacing the line if it is there. }
+procedure SetIni(Key, Value: String);
+var
+  Path: String;
+  Lines: TArrayOfString;
+  I, N: Integer;
+  Done: Boolean;
+begin
+  Path := ExpandConstant('{userdocs}\Rockstar Games\GTA Liberty City Stories\lcs.ini');
+  Done := False;
+  if FileExists(Path) and LoadStringsFromFile(Path, Lines) then begin
+    for I := 0 to GetArrayLength(Lines) - 1 do
+      if Pos(Key + '=', Lines[I]) = 1 then begin
+        Lines[I] := Key + '=' + Value;
+        Done := True;
+      end;
+  end;
+  if not Done then begin
+    N := GetArrayLength(Lines);
+    SetArrayLength(Lines, N + 1);
+    Lines[N] := Key + '=' + Value;
+  end;
+  SaveStringsToFile(Path, Lines, False);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -274,11 +305,11 @@ begin
                 mbConfirmation, MB_YESNO) = IDNO then
         exit;
     end;
-    if WizardIsTaskSelected('lod') then begin
-      WizardForm.StatusLabel.Caption := 'Building the detailed world (see the console window)...';
-      if not BakeWorld then
-        SuppressibleMsgBox('The detailed world could not be built (is the disk full?). The game works without it.',
-                           mbError, MB_OK, IDOK);
-    end;
+    if WizardIsTaskSelected('trainer') then SetIni('trainer', '1')
+    else if FileExists(ExpandConstant('{userdocs}\Rockstar Games\GTA Liberty City Stories\lcs.ini')) then SetIni('trainer', '0');
+    WizardForm.StatusLabel.Caption := 'Unpacking the game files (see the console window)...';
+    if not UnpackGame then
+      SuppressibleMsgBox('The game files could not be unpacked (is the disk full?). The game still runs from its original data file.',
+                         mbError, MB_OK, IDOK);
   end;
 end;

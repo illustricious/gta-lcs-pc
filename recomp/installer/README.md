@@ -11,7 +11,8 @@
 
 On a 16-thread PC the whole install took 2 min 53 s, from download to finished `lcs.exe`.
 
-4. **Optionally re-bakes the world** (task `lod`, off by default) with `worldtool.exe` into `<install>/mods/lod`.
+4. **Trainer** (task `trainer`, off by default) writes `trainer=1` to `lcs.ini`.
+5. **Unpacks the data file** with `worldtool.exe install` into `<install>/mods/game` (about 940 loose files), re-bakes the world there when the task `lod` (on by default) is chosen, and slims `data_main.wad` down to what is not loose.
 
 ## Building the installer
 

@@ -41,6 +41,7 @@ HOST_HOOKS = {'G': {0x370b30, 0x527bf4, 0x41e0cc, 0x48ca2c, 0x4106e8,
                     0x3452dc, 0x345490, 0x344ea0, 0x3458c4, 0x345938, 0x3459ac,
                     0x563238,  # CalcScreenSize: world cull counters (rt/engine_bridge.c)
                     0x46f818,  # CDraw::SetFOV: FOV scale (recomp/engine/src/camera.rs)
+                    0x48488c,  # CHud::DrawAfterFade: the trainer menu is drawn after it (rt/trainer.c)
                     0x39d28c, 0x39bfd0, 0x39ef48,  # cWorldStream swap / RemoveOldSectorModels / Render: sector cross-fade (rt/world_fade.c)
                     0x4ec4d4,  # cHandlingDataMgr::ConvertDataToGameUnits (recomp/engine/src/handling.rs)
                     0x4f65fc, 0x4f6aa4, 0x4f66fc,  # cTransmission (recomp/engine/src/transmission.rs)

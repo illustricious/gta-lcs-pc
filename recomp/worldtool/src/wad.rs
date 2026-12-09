@@ -9,7 +9,7 @@ pub struct Wad {
 }
 
 /// CRC-32 without the final XOR of the lower-case path.
-fn key(path: &str) -> u32 {
+pub fn key(path: &str) -> u32 {
     let mut h = u32::MAX;
     for b in path.bytes() {
         h ^= b.to_ascii_lowercase() as u32;
@@ -44,6 +44,23 @@ impl Wad {
             *b ^= if (offset + i as u64) & 1 != 0 { 0x66 } else { 0xaf };
         }
         Ok(d)
+    }
+
+    pub fn has(&self, hash: u32) -> bool {
+        self.entries.contains_key(&hash)
+    }
+
+    pub fn count(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// (hash, offset, size) of every file.
+    pub fn list(&self) -> Vec<(u32, u64, u64)> {
+        self.entries.iter().map(|(&h, &(o, s))| (h, o, s)).collect()
+    }
+
+    pub fn read_entry(&mut self, offset: u64, size: u64) -> io::Result<Vec<u8>> {
+        self.read(offset, size as usize)
     }
 
     pub fn get(&mut self, path: &str) -> io::Result<Vec<u8>> {

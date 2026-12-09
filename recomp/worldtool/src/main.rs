@@ -1,6 +1,8 @@
 //! Host tool for the streamed city data (see ../LOD_PLAN.md).
 //!
-//!   worldtool install <data_main.wad> <mods folder>     (what the installer runs: all three islands, radius 310)
+//!   worldtool install <data_main.wad> <mods folder> <libGame.so> [lod]   (what the installer runs)
+//!   worldtool slim <data_main.wad> <new wad> <unpacked folder>   (WAD without the files that are loose)
+//!   worldtool unpack <data_main.wad> <out folder> <libGame.so> [all]   (loose files, see unpack.rs)
 //!   worldtool dump <data_main.wad> [level x y]
 //!   worldtool roundtrip <data_main.wad> <mod folder> <level> [x y]
 //!   worldtool rebake <data_main.wad> <mod folder> <level> <radius> [x y]
@@ -10,6 +12,8 @@
 //! bytes are zeroed, so a game that still draws the cell proves it read the rewritten files.
 mod level;
 mod rebake;
+mod slim;
+mod unpack;
 mod wad;
 
 pub fn u16le(d: &[u8], o: usize) -> u16 {
@@ -101,22 +105,34 @@ fn bake(wad_path: &str, out: &str, name: &str, radius: &str, cell: &[String]) ->
     save(out, name, &result)
 }
 
-/// Bake the three islands into `<mods>/lod`. The files are written to a folder the game ignores (leading `_`) and
+/// What the installer runs: unpack the WAD into `<mods>/game` (loose files, see unpack.rs) and, with `lod`, bake the
+/// three islands into it (they replace the unpacked originals). Written to a folder the game ignores (leading `_`) and
 /// renamed at the end, so an interrupted run leaves no half-made mod.
-fn install(wad_path: &str, mods: &str) -> Result<(), String> {
+fn install(wad_path: &str, mods: &str, library: &str, lod: bool) -> Result<(), String> {
+    if std::fs::metadata(wad_path).map_err(|e| e.to_string())?.len() < 1_200_000_000 {
+        return Err("this WAD has already been slimmed down; reinstall the game data first".into());
+    }
     let mods = std::path::Path::new(mods);
-    let (tmp, done) = (mods.join("_lod.tmp"), mods.join("lod"));
-    for dir in [&tmp, &done] {
+    let (tmp, done) = (mods.join("_game.tmp"), mods.join("game"));
+    for dir in [&tmp, &done, &mods.join("lod")] {
         if dir.exists() {
             std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
         }
     }
     let out = tmp.to_str().ok_or("unsupported folder name")?;
-    for (i, name) in level::LEVELS.iter().take(3).enumerate() {
-        println!("Island {} of 3 ...", i + 1);
-        bake(wad_path, out, name, "310", &[])?;
+    println!("Unpacking the game files ...");
+    unpack::unpack(wad_path, out, library, false)?;
+    if lod {
+        for (i, name) in level::LEVELS.iter().take(3).enumerate() {
+            println!("Building the detailed world, island {} of 3 ...", i + 1);
+            bake(wad_path, out, name, "310", &[])?;
+        }
     }
-    std::fs::rename(&tmp, &done).map_err(|e| e.to_string())
+    std::fs::rename(&tmp, &done).map_err(|e| e.to_string())?;
+    // the WAD no longer needs the files that are loose now
+    let slimmed = format!("{wad_path}.slim");
+    slim::slim(wad_path, &slimmed, done.to_str().ok_or("unsupported folder name")?)?;
+    std::fs::rename(&slimmed, wad_path).map_err(|e| e.to_string())
 }
 
 fn main() {
@@ -124,7 +140,9 @@ fn main() {
     let result = match args.first().map(String::as_str) {
         Some("dump") if args.len() >= 2 => dump(&args[1], &args[2..]),
         Some("roundtrip") if args.len() >= 4 => roundtrip(&args[1], &args[2], &args[3], &args[4..]),
-        Some("install") if args.len() == 3 => install(&args[1], &args[2]),
+        Some("unpack") if args.len() >= 4 => unpack::unpack(&args[1], &args[2], &args[3], args.get(4).is_some_and(|a| a == "all")),
+        Some("install") if args.len() >= 4 => install(&args[1], &args[2], &args[3], args.get(4).is_some_and(|a| a == "lod")),
+        Some("slim") if args.len() == 4 => slim::slim(&args[1], &args[2], &args[3]),
         Some("rebake") if args.len() >= 5 => bake(&args[1], &args[2], &args[3], &args[4], &args[5..]),
         _ => Err("usage: worldtool dump|roundtrip|rebake <data_main.wad> ... (see main.rs)".into()),
     };

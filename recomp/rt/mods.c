@@ -14,15 +14,16 @@
 #include "rt.h"
 #include "mods.h"
 
-#define MAX_MODS 512
+#define MAX_MODS 20000 /* a fully unpacked WAD is about 10,000 files */
 typedef struct { uint8_t raw[48]; } FatEntry; /* u32 hash, a, b, c; u64 offset, size, size2, flags */
-/* small files are held in memory (encrypted); large ones (re-baked world data) are read from disk when asked */
-typedef struct { char name[MAX_PATH]; uint64_t offset, size; uint8_t *data; FILE *file; } Mod;
-#define IN_MEMORY (64ll << 20)
+/* tiny files are held in memory (encrypted); the rest are opened and read from disk when the game asks for them */
+typedef struct { char name[MAX_PATH]; uint64_t offset, size; uint8_t *data; char *path; } Mod;
+#define IN_MEMORY (32ll << 10)
 struct Mods {
     uint64_t fat_pos, fat_len, end;
     uint8_t *fat; /* patched table, encrypted as on disk */
     int count;
+    int *order, norder; /* replaced files by position in the WAD (their offsets only grow), for a binary search */
     Mod mod[MAX_MODS];
 };
 
@@ -59,35 +60,46 @@ static void scan(struct Mods *m, const char *root, const char *rel) {
             continue;
         }
         snprintf(full, sizeof full, "%s/%s", root, name);
-        FILE *f = fopen(full, "rb");
-        if (!f || m->count >= MAX_MODS) { if (f) fclose(f); rt_log("mods: cannot load %s\n", name); continue; }
-        _fseeki64(f, 0, SEEK_END);
-        long long size = _ftelli64(f);
-        _fseeki64(f, 0, SEEK_SET);
-        int stream = size >= IN_MEMORY && size < (1ll << 32);
-        uint8_t *data = size > 0 && size < IN_MEMORY ? malloc((size_t)size) : 0;
-        if (stream || (data && fread(data, 1, (size_t)size, f) == (size_t)size)) {
-            Mod *x = &m->mod[m->count++];
-            snprintf(x->name, sizeof x->name, "%s", name);
-            x->data = data;
-            x->file = stream ? f : 0;
-            x->size = (uint64_t)size;
-            x->offset = 0; /* set once the entry is found in the table */
-            rt_log("mods: %s (%lld bytes)\n", name, size);
-        } else {
-            free(data);
-            rt_log("mods: cannot load %s\n", name);
+        long long size = ((long long)fd.nFileSizeHigh << 32) | fd.nFileSizeLow;
+        if (m->count >= MAX_MODS || size <= 0 || size >= (1ll << 32)) { rt_log("mods: cannot load %s\n", name); continue; }
+        uint8_t *data = 0;
+        if (size < IN_MEMORY) {
+            FILE *f = fopen(full, "rb");
+            data = f ? malloc((size_t)size) : 0;
+            if (!data || fread(data, 1, (size_t)size, f) != (size_t)size) { free(data); if (f) fclose(f); rt_log("mods: cannot load %s\n", name); continue; }
+            fclose(f);
         }
-        if (!(m->count && m->mod[m->count - 1].file == f)) fclose(f);
+        Mod *x = &m->mod[m->count++];
+        snprintf(x->name, sizeof x->name, "%s", name);
+        x->data = data;
+        x->path = data ? 0 : _strdup(full);
+        x->size = (uint64_t)size;
+        x->offset = 0; /* set once the entry is found in the table */
+        if (m->count <= 40) rt_log("mods: %s (%lld bytes)\n", name, size);
+        else if (m->count == 41) rt_log("mods: more files follow, not listed one by one\n");
     } while (FindNextFileA(h, &fd));
     FindClose(h);
 }
 
 static int by_name(const void *a, const void *b) { return _stricmp(((const Mod *)a)->name, ((const Mod *)b)->name); }
 
+/* A file called h_<8 hex digits>[.ext] (what worldtool unpack writes for files whose name is unknown) names the entry by
+ * its hash, in whatever folder it sits. */
+static int hash_name(const char *path, uint32_t *hash) {
+    const char *base = path;
+    for (const char *p = path; *p; p++) if (*p == '/' || *p == '\\') base = p + 1;
+    if (base[0] != 'h' || base[1] != '_') return 0;
+    char *end;
+    unsigned long long v = strtoull(base + 2, &end, 16);
+    if (end != base + 10 || (*end && *end != '.')) return 0;
+    *hash = (uint32_t)v;
+    return 1;
+}
+
 /* index of the table entry for a path, or n */
 static uint32_t find_entry(const FatEntry *fat, uint32_t n, const char *path) {
     uint32_t want = path_hash(path), h, i = 0;
+    hash_name(path, &want);
     for (; i < n; i++) {
         memcpy(&h, fat[i].raw, 4);
         if (h == want) break;
@@ -145,13 +157,15 @@ struct Mods *mods_open(FILE *f, const char *path) {
         used++;
     }
     if (!used) goto none;
+    m->order = malloc(sizeof(int) * (size_t)m->count);
+    for (int k = 0; k < m->count; k++) if (m->mod[k].offset) m->order[m->norder++] = k;
     crypt((uint8_t *)fat, (size_t)m->fat_len, m->fat_pos);
     m->fat = (uint8_t *)fat;
     _fseeki64(f, 0, SEEK_SET);
     rt_log("mods: %d file(s) replaced\n", used);
     return m; /* kept for the life of the process: the game holds the WAD open */
 none:
-    for (int k = 0; k < m->count; k++) { free(m->mod[k].data); if (m->mod[k].file) fclose(m->mod[k].file); }
+    for (int k = 0; k < m->count; k++) { free(m->mod[k].data); free(m->mod[k].path); }
     free(fat);
     free(m);
     _fseeki64(f, 0, SEEK_SET);
@@ -166,13 +180,37 @@ static size_t overlay(uint8_t *buf, uint64_t pos, size_t n, const uint8_t *src, 
     return (size_t)(hi - pos);
 }
 
+/* Opening a file costs far more than reading from it (every open is scanned by antivirus), so the last few stay open. */
+#define OPEN_CACHE 32
+static struct { const Mod *mod; HANDLE h; } open_files[OPEN_CACHE];
+static unsigned open_next;
+static SRWLOCK open_lock = SRWLOCK_INIT;
+
+static HANDLE open_cached(const Mod *x) {
+    AcquireSRWLockExclusive(&open_lock);
+    HANDLE h = INVALID_HANDLE_VALUE;
+    for (int i = 0; i < OPEN_CACHE; i++) if (open_files[i].mod == x) h = open_files[i].h;
+    if (h == INVALID_HANDLE_VALUE) {
+        h = CreateFileA(x->path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+        if (h != INVALID_HANDLE_VALUE) {
+            unsigned i = open_next++ % OPEN_CACHE;
+            if (open_files[i].mod) CloseHandle(open_files[i].h);
+            open_files[i].mod = x; open_files[i].h = h;
+        }
+    }
+    ReleaseSRWLockExclusive(&open_lock);
+    return h;
+}
+
 static size_t overlay_file(uint8_t *buf, uint64_t pos, size_t n, const Mod *x) {
     uint64_t lo = pos > x->offset ? pos : x->offset, hi = pos + n < x->offset + x->size ? pos + n : x->offset + x->size;
     if (lo >= hi) return 0;
     uint8_t *to = buf + (lo - pos);
-    _lock_file(x->file);
-    int ok = !_fseeki64(x->file, (long long)(lo - x->offset), SEEK_SET) && fread(to, 1, (size_t)(hi - lo), x->file) == hi - lo;
-    _unlock_file(x->file);
+    HANDLE h = open_cached(x);
+    OVERLAPPED ov = {0}; /* a read at an offset: safe for several threads sharing the handle */
+    ov.Offset = (DWORD)(lo - x->offset); ov.OffsetHigh = (DWORD)((lo - x->offset) >> 32);
+    DWORD got = 0;
+    int ok = h != INVALID_HANDLE_VALUE && ReadFile(h, to, (DWORD)(hi - lo), &got, &ov) && got == hi - lo;
     if (!ok) { rt_log("mods: read of %s failed\n", x->name); return 0; }
     crypt(to, (size_t)(hi - lo), lo);
     return (size_t)(hi - pos);
@@ -183,10 +221,16 @@ size_t mods_read(struct Mods *m, FILE *f, void *buf, size_t n) {
     size_t got = fread(buf, 1, n, f);
     if (!m) return got;
     overlay(buf, pos, got, m->fat, m->fat_pos, m->fat_len);
-    for (int k = 0; k < m->count; k++) {
-        const Mod *x = &m->mod[k];
-        if (!x->offset) continue;
-        size_t end = x->file ? overlay_file(buf, pos, n, x) : overlay(buf, pos, n, x->data, x->offset, x->size);
+    int lo = 0, hi = m->norder; /* first replaced file that ends after pos */
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        const Mod *y = &m->mod[m->order[mid]];
+        if (y->offset + y->size <= pos) lo = mid + 1; else hi = mid;
+    }
+    for (int k = lo; k < m->norder; k++) {
+        const Mod *x = &m->mod[m->order[k]];
+        if (x->offset >= pos + n) break;
+        size_t end = x->path ? overlay_file(buf, pos, n, x) : overlay(buf, pos, n, x->data, x->offset, x->size);
         if (end > got) got = end;
     }
     _fseeki64(f, (long long)(pos + got), SEEK_SET);

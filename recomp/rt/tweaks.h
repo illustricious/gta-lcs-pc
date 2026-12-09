@@ -14,6 +14,8 @@ int tweaks_hud_shown(int part); /* 0 whole HUD, 1 clock, 2 money, 3 health, 4 ar
 void tweaks_set_hud_shown(int part, int shown);
 int tweaks_hud_modern(void);
 void tweaks_set_hud_modern(int modern);
+int tweaks_aniso(void); /* anisotropy=1..16 */
+int tweaks_trainer(void); /* trainer=1: the F10 trainer menu (trainer.c) */
 float tweaks_draw_distance(void);
 void tweaks_set_draw_distance(float k);
 float tweaks_res_scale(void);

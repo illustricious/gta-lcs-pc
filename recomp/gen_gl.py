@@ -175,7 +175,7 @@ def main():
            '#include "rt.h"', '#include <stdio.h>', 'extern int rt_gl_trace;', 'int rt_gl_dx;',
            '/* host scene framebuffer: the engine framebuffer 0 is redirected here (see rt/present.c) */',
            'unsigned rt_gl_default_fb;',
-           'void rt_gl_shader_source(int, int, uintptr_t, uintptr_t); void rt_gl_link_program(int); void rt_gl_use_program(int); void rt_gl_line_width(float);', '']
+           'void rt_gl_shader_source(int, int, uintptr_t, uintptr_t); void rt_gl_link_program(int); void rt_gl_use_program(int); void rt_gl_line_width(float); void rt_gl_tex_param(int, int, float); void rt_gl_bind_tex(int, unsigned); void rt_gl_delete_tex(int, uintptr_t); void rt_gl_tex_image(int, int, uintptr_t);', '']
     names = []
     for line in SIGS.strip().split('\n'):
         parts = line.split()
@@ -206,6 +206,15 @@ def main():
             body = 'rt_gl_line_width(c->v[0].f[0]);'
         elif name == 'glLinkProgram':
             body = 'rt_gl_link_program((int32_t)c->x[0]);'
+        elif name == 'glBindTexture':
+            body = call + '; rt_gl_bind_tex((int32_t)c->x[0], (uint32_t)c->x[1]);'
+        elif name == 'glDeleteTextures':
+            body = 'rt_gl_delete_tex((int32_t)c->x[0], (uintptr_t)c->x[1]); ' + call + ';'
+        elif name == 'glTexImage2D':
+            body = call + '; rt_gl_tex_image((int32_t)c->x[0], (int32_t)c->x[1], (uintptr_t)M64(c->x[31]));'
+        elif name in ('glTexParameteri', 'glTexParameterf'):  # anisotropic filtering (rt/dissolve.c)
+            body = call + '; rt_gl_tex_param((int32_t)c->x[0], (int32_t)c->x[1], %s);' % (
+                '(float)(int32_t)c->x[2]' if name == 'glTexParameteri' else 'c->v[0].f[0]')
         elif name == 'glUseProgram':
             body = 'rt_gl_use_program((int32_t)c->x[0]);'
         elif name == 'glGetIntegerv':  # the redirected framebuffer reads back as 0
