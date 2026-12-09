@@ -38,6 +38,7 @@ mod velocity; // velocity extraction bone callbacks, after anim3
 mod world; // CWorld
 mod worldgeom; // cWorldGeom::SetLodDistance / IsVisible
 mod vehx; // more small vehicle and handling functions, uses change_at!
+mod worldq; // pool handles, sector list scans, uses change_at!
 mod animmgr; // small CAnimManager / CAnimBlendAssociation functions, uses change_at!
 pub mod verify;
 mod wheel;

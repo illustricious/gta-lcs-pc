@@ -285,3 +285,21 @@ Build it with `--remap-path-prefix` for the repository folder and your home fold
 - Pitfalls: `fcsel` with `-0.0` (a flag that is clear adds `-0.0`, which changes nothing as the sums start at `+0.0`), and
   the 2D skinned variant returns without writing anything when there is no association, while the non-skinned one still
   writes a zero pose. The 3D variants dereference the first association without a null check, like the original.
+
+## Core queries: pool handles and sector list scans (9 Dec 2026, `worldq.rs`)
+- 12 ports of functions the whole game calls constantly: `CPools::GetPedRef` / `GetPed`, `GetVehicleRef` / `GetVehicle`,
+  `GetObjectRef` / `GetObject` (handle to object and back), `CGame::CanSeeOutSideFromCurrArea` / `CanSeeWaterFromCurrArea`,
+  `CPhysical::RemoveRefsToEntity`, and the sector scans `CWorld::FindObjectsInRangeSectorList`,
+  `FindObjectsOfTypeInRangeSectorList` and `CastShadowSectorList`. Behaviour unchanged.
+- `Get*Ref` recovers an index from an object address with the multiplicative inverse of the odd part of the object size
+  (0x6fb586fb586fb587 for the 0xdc0-byte ped, 0x2fdeb2fdeb2fdeb3 for the 0x7b0 vehicle, 0x6f96f96f96f96f97 for the 0x270
+  object), after an arithmetic shift by 6 or 4. The multiplication is 64 bit and wraps; only the low 32 bits are used.
+- `Get*` does not bounds-check the index against the pool size (only the flag byte), like the original.
+- The scans mark every visited entity with the scan code (entity +0x78) even when it is out of range or of another type, so
+  an entity is visited once per scan. `FindObjectsOfType` compares the entity's i16 type sign-extended with the 32-bit argument.
+- Verified with 6000 random rounds (fake pools with random flag bytes, stale / negative / garbage handles, lists of up to
+  12 entities with random scan codes, 2D and 3D, with and without an output array) and a scripted street session
+  (2.8M port calls overall), 0 mismatches. Breaking three conditions on purpose gave 1651 mismatches; a boundary-only
+  change (`<=` for `<` in the radius test) was not caught, as exact ties never happen with random floats.
+- Verified lists are limited to the first 600 entities, and an output array over 8000 entries falls back to unchecked.
+

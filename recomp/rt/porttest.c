@@ -59,6 +59,14 @@ static void callx(CPU *c, uint64_t entry, uint64_t x0, uint64_t x1, uint64_t x2,
     *c = keep;
 }
 
+static void callv(CPU *c, uint64_t entry, const uint64_t *x, int n, float s0) {
+    CPU keep = *c;
+    for (int i = 0; i < n; i++) c->x[i] = x[i];
+    c->v[0].f[0] = s0;
+    rt_call(c, G_BASE + entry);
+    *c = keep;
+}
+
 static uint16_t half_of(float f) {
     uint32_t w;
     memcpy(&w, &f, 4);
@@ -500,6 +508,85 @@ void port_test(CPU *c) {
         M64(mgrVar) = keepMgr;
         M8(taxiVar) = keepTaxi;
         rt_log("porttest: 6000 rounds of the small vehicle and anim manager ports done\n");
+    }
+    /* pool handles, sector list scans and state queries (recomp/engine/src/worldq.rs) */
+    {
+        enum { N = 20, E = 12 };
+        static uint8_t peds[N * 0xdc0], vehs[N * 0x7b0], objs[N * 0x270], flags[3][32], physical[0x330];
+        static uint64_t pools[3][3];
+        static uint8_t ents[E][0x90], nodes[E][0x20], outBuf[16 * 8];
+        static uint64_t head, outArr[16];
+        static int16_t cnt;
+        static const uint64_t slots[3] = {0x7f9a38, 0x7f9720, 0x7f9a40};
+        static const uint64_t sizes[3] = {0xdc0, 0x7b0, 0x270};
+        static const uint64_t getRef[3] = {0x355690, 0x355734, 0x3557d8}, getObj[3] = {0x3556e0, 0x355784, 0x355828};
+        uint8_t *bases[3] = {peds, vehs, objs};
+        uint64_t vars[3], keep[3];
+        for (int k = 0; k < 3; k++) {
+            vars[k] = M64(G_BASE + slots[k]);
+            keep[k] = M64(vars[k]);
+            M64(vars[k]) = (uint64_t)pools[k];
+        }
+        uint64_t areaVar = M64(G_BASE + 0x7f9220);
+        uint32_t keepArea = M32(areaVar);
+        uint64_t scanVar = M64(G_BASE + 0x7f9e10);
+        for (int i = 0; i < 6000; i++) {
+            for (int k = 0; k < 3; k++) {
+                for (int f = 0; f < 32; f++) flags[k][f] = (uint8_t)rnd(256);
+                pools[k][0] = (uint64_t)bases[k];
+                pools[k][1] = (uint64_t)flags[k];
+                M32((uint64_t)&pools[k][2]) = rnd(8) ? N : rnd(N + 1);
+                uint64_t obj = (uint64_t)bases[k] + sizes[k] * rnd(N + 4) + (rnd(8) == 0 ? rnd(3) : 0);
+                if (rnd(10) == 0) obj = rnd(2) ? 0 : (uint64_t)bases[k] - sizes[k] * (1 + rnd(3));
+                call(c, getRef[k], obj, 0, 0, 0);
+                unsigned idx = rnd(32);
+                uint64_t handle = rnd(2) ? ((uint64_t)idx << 8 | flags[k][idx]) : rnd(3) ? ((uint64_t)idx << 8 | rnd(256)) : (rnd(2) ? rnd(0x300) : (uint32_t)(0u - rnd(500)));
+                call(c, getObj[k], handle, 0, 0, 0);
+            }
+            M32(areaVar) = rnd(8);
+            call(c, 0x33c7a0, 0, 0, 0, 0);
+            call(c, 0x33c7c4, 0, 0, 0, 0);
+            /* the reference list of a physical object */
+            memset(physical, 0, sizeof physical);
+            unsigned count = rnd(10) == 0 ? rnd(40) : rnd(7);
+            M8((uint64_t)physical + 0x12a) = (uint8_t)count;
+            for (unsigned k = 0; k < 40; k++) M64((uint64_t)physical + 0x130 + 8 * k) = 0x1000 + 8 * rnd(4);
+            callx(c, 0x352168, (uint64_t)physical, 0x1000 + 8 * rnd(5), 0, 0, 0, 0, 0);
+            /* scans over a list of up to 12 entities */
+            uint16_t scan = M16(scanVar);
+            for (int pass = 0; pass < 3; pass++) {
+                int n = (int)rnd(E + 1);
+                for (int k = 0; k < E; k++) {
+                    memset(ents[k], 0, 0x90);
+                    for (int f = 0; f < 3; f++) MF32((uint64_t)ents[k] + 0x40 + 4 * f) = pick(-50.0f, 50.0f);
+                    M16((uint64_t)ents[k] + 0x78) = rnd(3) ? (uint16_t)rnd(65536) : scan;
+                    M16((uint64_t)ents[k] + 0x7c) = (uint16_t)rnd(4);
+                    M8((uint64_t)ents[k] + 0x59) = (uint8_t)rnd(256);
+                    memset(nodes[k], 0, 0x20);
+                    M64((uint64_t)nodes[k]) = (uint64_t)ents[k];
+                    M64((uint64_t)nodes[k] + 0x10) = k + 1 < n ? (uint64_t)nodes[k + 1] : 0;
+                }
+                head = n ? (uint64_t)nodes[0] : 0;
+                cnt = (int16_t)rnd(3);
+                for (int k = 0; k < 16; k++) outArr[k] = 0;
+                uint8_t centre[16];
+                for (int f = 0; f < 3; f++) MF32((uint64_t)centre + 4 * f) = pick(-50.0f, 50.0f);
+                uint64_t out = rnd(4) ? (uint64_t)outArr : 0;
+                uint64_t x1[7] = {(uint64_t)&head, (uint64_t)centre, rnd(2), (uint64_t)&cnt, rnd(12), out, 0};
+                if (pass == 0) callv(c, 0x379950, x1, 6, pick(0.0f, 70.0f));
+                else if (pass == 1) {
+                    uint64_t x2[8] = {rnd(4), (uint64_t)&head, (uint64_t)centre, rnd(2), (uint64_t)&cnt, rnd(12), out, 0};
+                    callv(c, 0x37a2ec, x2, 7, pick(0.0f, 70.0f));
+                } else {
+                    uint64_t x3[1] = {(uint64_t)&head};
+                    callv(c, 0x377cd4, x3, 1, 0);
+                }
+            }
+        }
+        M32(areaVar) = keepArea;
+        for (int k = 0; k < 3; k++) M64(vars[k]) = keep[k];
+        (void)outBuf;
+        rt_log("porttest: 6000 rounds of the pool and world query ports done\n");
     }
     /* more CPed ports (recomp/engine/src/pedx.rs) on random peds, with fake object and stats pools */
     {

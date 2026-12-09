@@ -25,7 +25,7 @@ WRAPPERS = {0x463948, 0x46585c, 0x328188, 0x4a4408, 0x4a3c40, 0x483a98, 0x47db64
 def main():
     ported = set()
     for rs in (ROOT / 'recomp' / 'engine' / 'src').rglob('*.rs'):
-        ported |= {int(a, 16) for a in re.findall(r'(?:extern "C" fn |vector_result!\(|physical!\(|query!\(|change!\(|change_at!\(|out16!\(|scalar!\(|no_return!\(|with_result!\(|velocity_callback!\()G_([0-9a-f]+)[(,]', rs.read_text())}
+        ported |= {int(a, 16) for a in re.findall(r'(?:extern "C" fn |vector_result!\(|physical!\(|query!\(|change!\(|change_at!\(|out16!\(|scalar!\(|no_return!\(|with_result!\(|velocity_callback!\(|query32!\(|query_ptr!\()G_([0-9a-f]+)[(,]', rs.read_text())}
     ported -= WRAPPERS
     elf = ELFFile(open(LIB, 'rb'))
     text = elf.get_section_by_name('.text')['sh_size'] // 4
