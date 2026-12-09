@@ -331,5 +331,18 @@ Build it with `--remap-path-prefix` for the repository folder and your home fold
   arena including all 10000 sectors identical; 1395 of the rounds changed the world. Breaking the centre test and the row clamp
   on purpose gave 900 differing runs. The test stands in for the virtual call with a host thunk (`rt_thunk`).
   Street session: 3000 frames, 10M verified port calls from other ports, no exception, identical frame.
-- `CEntity::Remove` (0x332418, 182 instructions) is the next one.
+
+## CEntity::Remove (10 Dec 2026, `worldadd.rs`)
+- `CEntity::Remove` (0x332418) walks the same sectors as `Add` (same bound rect, same centre / other lists per entity type, same
+  jump-table offsets: the tables sit at 0x23a387 and 0x23a382 here, 0x23a37d and 0x23a378 in Add) and removes **every** node
+  of the entity from each list, freeing it with the pool's delete (0x35719c). Add and Remove now share `bound_cells` and
+  `each_sector_list`.
+- For an invalid type (not 1..5) the original does not reset its list register and reuses the one from the previous sector,
+  or the caller's x28 in the first sector; the port keeps the same slot variable (undefined behaviour either way).
+- Verified with the same differential test as Add: for each of 1500 random worlds the entity is added once or twice with the
+  original, its rect is sometimes moved (so the removal walks sectors where it is missing), and the original and the port
+  each remove it from a copy of the same snapshot; the whole arena must be identical. 1288 rounds removed something. Breaking
+  the head update gave 881 differing runs. Street session: 3000 frames, 9.8M verified port calls from other ports, no exception.
+- Run-to-run note: now and then the host fails at start-up with "cannot map libopenal.so at its link base 0x210000000"
+  (seen twice, never twice in a row); starting again works.
 

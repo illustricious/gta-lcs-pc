@@ -71,7 +71,7 @@ HOST_HOOKS = {'G': {0x370b30, 0x527bf4, 0x41e0cc, 0x48ca2c, 0x4106e8,
                     0x4ec450, 0x4ec7bc, 0x4ec7e0, 0x4cf0b4, 0x4defa4, 0x4d85a0, 0x4d75f8, 0x4d761c, 0x4e2f30,  # handling / vehicle (recomp/engine/src/vehx.rs)
                     0x2e6ec8, 0x2e6fa4, 0x2e6fb4, 0x2ebd0c, 0x2ebd78, 0x2ebda4, 0x2ebdc8, 0x2ebde8,  # CAnimManager etc. (recomp/engine/src/animmgr.rs)
                     0x2e9a88, 0x2e97e4, 0x2ea0ac, 0x2e9dc8,  # velocity extraction bone callbacks (recomp/engine/src/velocity.rs)
-                    0x34842c, 0x348484, 0x37359c, 0x373250, 0x347d78, 0x3321bc,  # entity lists (recomp/engine/src/worldadd.rs)
+                    0x34842c, 0x348484, 0x37359c, 0x373250, 0x347d78, 0x3321bc, 0x332418,  # entity lists (recomp/engine/src/worldadd.rs)
                     0x355690, 0x3556e0, 0x355734, 0x355784, 0x3557d8, 0x355828, 0x33c7a0, 0x33c7c4, 0x352168,  # pool handles, queries (recomp/engine/src/worldq.rs)
                     0x379950, 0x37a2ec, 0x377cd4,  # sector list scans (recomp/engine/src/worldq.rs)
                     0x3891fc, 0x38b9b8,  # cWorldGeom::SetLodDistance / IsVisible (recomp/engine/src/worldgeom.rs)

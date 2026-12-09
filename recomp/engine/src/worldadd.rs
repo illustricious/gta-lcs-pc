@@ -194,47 +194,115 @@ pub unsafe extern "C" fn G_347d78(c: *mut Cpu) {
 const CENTRE_LIST: [u64; 5] = [0x00, 0x28, 0x38, 0x18, 0x48];
 const OTHER_LIST: [u64; 5] = [0x08, 0x30, 0x40, 0x20, 0x50];
 
-// CEntity::Add(): put the entity into the sector list of every sector its bound rect (virtual GetBoundRect, slot 0x48)
-// touches. The rect comes back in s0..s3 as (min x, min y, max x, max y).
-#[no_mangle]
-pub unsafe extern "C" fn G_3321bc(c: *mut Cpu) {
-    let e = (*c).x[0];
+/// The sector range an entity's bound rect covers: rows `y_first..=y_last`, columns `x_first..=x_last`, the sector of its
+/// centre, and its type minus one. None when the rect has no rows. Both CEntity::Add and Remove start with this.
+struct Cells {
+    y_first: i32,
+    y_last: i32,
+    x_first: i32,
+    x_last: i32,
+    centre_x: i32,
+    centre_y: i32,
+    kind: u32,
+}
+
+unsafe fn bound_cells(c: *mut Cpu, e: u64) -> Option<Cells> {
     let r = call_ptr_rect(c, r64(r64(e) + 0x48), &[e]);
     let cell = |v: f32| (v / 40.0 + 50.0) as i32;
-    let (mut y, y_last) = (cell(r[3]), cell(r[1]));
-    if y > y_last {
-        return;
+    let (y_first, y_last) = (cell(r[3]), cell(r[1]));
+    if y_first > y_last {
+        return None;
     }
-    let (x_first, x_last) = (cell(r[0]), cell(r[2]));
-    let centre_x = (((r[0] + r[2]) * 0.5) / 40.0 + 50.0) as i32;
-    let centre_y = (((r[3] + r[1]) * 0.5) / 40.0 + 50.0) as i32;
+    Some(Cells {
+        y_first,
+        y_last,
+        x_first: cell(r[0]),
+        x_last: cell(r[2]),
+        centre_x: (((r[0] + r[2]) * 0.5) / 40.0 + 50.0) as i32,
+        centre_y: (((r[3] + r[1]) * 0.5) / 40.0 + 50.0) as i32,
+        kind: (r32(e + 0x58) >> 1 & 7).wrapping_sub(1),
+    })
+}
+
+/// Visit every sector of the range in the original's order, with the address of the list slot for the entity's type.
+/// `slot` carries the previous list address: for an invalid type the original reuses it (its register is not reset).
+unsafe fn each_sector_list(cells: &Cells, slot: &mut u64, mut f: impl FnMut(u64)) {
     let sector_var = got(GOT_SECTORS);
-    let kind = (r32(e + 0x58) >> 1 & 7).wrapping_sub(1);
-    while y <= y_last {
-        if x_first <= x_last {
+    let mut y = cells.y_first;
+    while y <= cells.y_last {
+        if cells.x_first <= cells.x_last {
             let row = y.min(99).max(0) * 100;
-            let mut x = x_first;
+            let mut x = cells.x_first;
             loop {
                 let index = (x.min(99).max(0) + row) as u64;
                 let sector = r64(sector_var).wrapping_add(index * 0x58);
-                let table = if x == centre_x && y == centre_y { &CENTRE_LIST } else { &OTHER_LIST };
-                // an invalid type has no list: the original then reads address 0 right after allocating the node
-                let list = if kind > 4 { 0 } else { sector + table[kind as usize] };
-                let node = call(c, PTR_NODE_NEW, &[]).0;
-                w64(node, e);
-                w64(node + 8, 0);
-                w64(node + 0x10, r64(list));
-                let head = r64(list);
-                if head != 0 {
-                    w64(head + 8, node);
+                let table = if x == cells.centre_x && y == cells.centre_y { &CENTRE_LIST } else { &OTHER_LIST };
+                if cells.kind <= 4 {
+                    *slot = sector + table[cells.kind as usize];
                 }
-                w64(list, node);
+                f(*slot);
                 x += 1;
-                if x > x_last {
+                if x > cells.x_last {
                     break;
                 }
             }
         }
         y += 1;
     }
+}
+
+// CEntity::Add(): put the entity into the sector list of every sector its bound rect (virtual GetBoundRect, slot 0x48)
+// touches. The rect comes back in s0..s3 as (min x, max y, max x, min y). A type outside 1..5 has no list: the original
+// then reads address 0 right after allocating the node, and so does this.
+#[no_mangle]
+pub unsafe extern "C" fn G_3321bc(c: *mut Cpu) {
+    let e = (*c).x[0];
+    let cells = match bound_cells(c, e) {
+        Some(cells) => cells,
+        None => return,
+    };
+    let mut slot = 0u64;
+    each_sector_list(&cells, &mut slot, |list| unsafe {
+        let node = call(c, PTR_NODE_NEW, &[]).0;
+        w64(node, e);
+        w64(node + 8, 0);
+        w64(node + 0x10, r64(list));
+        let head = r64(list);
+        if head != 0 {
+            w64(head + 8, node);
+        }
+        w64(list, node);
+    });
+}
+
+// CEntity::Remove(): take the entity out of the same sector lists again (every node of it, in each list), freeing the nodes
+#[no_mangle]
+pub unsafe extern "C" fn G_332418(c: *mut Cpu) {
+    let e = (*c).x[0];
+    let cells = match bound_cells(c, e) {
+        Some(cells) => cells,
+        None => return,
+    };
+    let mut slot = (*c).x[28];
+    each_sector_list(&cells, &mut slot, |list| unsafe {
+        let mut node = r64(list);
+        while node != 0 {
+            let next = r64(node + 0x10);
+            if r64(node) == e {
+                if r64(list) == node {
+                    w64(list, next);
+                }
+                let prev = r64(node + 8);
+                if prev != 0 {
+                    w64(prev + 0x10, r64(node + 0x10));
+                }
+                let following = r64(node + 0x10);
+                if following != 0 {
+                    w64(following + 8, r64(node + 8));
+                }
+                call(c, PTR_NODE_DELETE, &[node]);
+            }
+            node = next;
+        }
+    });
 }

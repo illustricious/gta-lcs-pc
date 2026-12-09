@@ -712,7 +712,7 @@ void port_test(CPU *c) {
         uint64_t ptrVar = M64(G_BASE + 0x7f9ee0), secVar = M64(G_BASE + 0x7f9838);
         uint64_t keepPtr = M64(ptrVar), keepSec = M64(secVar);
         uint64_t thunk = rt_thunk(test_bound_rect, "test_bound_rect");
-        int diff = 0, touched = 0;
+        int diff = 0, touched = 0, removed = 0;
         for (int i = 0; i < 1500; i++) {
             memset(&arena, 0, sizeof arena);
             arena.ptrpool[0] = (uint64_t)arena.ptrnodes; arena.ptrpool[1] = (uint64_t)arena.ptrflags;
@@ -742,9 +742,24 @@ void port_test(CPU *c) {
             { CPU t = cpu; t.x[0] = e; rt_call(&t, G_BASE + 0x3321bc); }
             if (memcmp(&arena, &after, sizeof arena)) { diff++; rt_log("porttest: CEntity::Add differs in round %d\n", i); }
             if (memcmp(&snap, &after, sizeof arena)) touched++;
+            /* CEntity::Remove: add the entity (sometimes twice), maybe move its rect, then remove it with the original and the port */
+            {
+                extern void G_332418_orig(CPU *);
+                memcpy(&arena, &snap, sizeof arena);
+                M64(ptrVar) = (uint64_t)arena.ptrpool; M64(secVar) = (uint64_t)arena.sectors;
+                for (int k = 0; k < (int)(1 + rnd(2)); k++) { CPU t = cpu; t.x[0] = e; G_3321bc_orig(&t); }
+                if (rnd(5) == 0) MF32(e + 0x200) += pick(-100.0f, 100.0f), MF32(e + 0x208) += pick(-100.0f, 100.0f);
+                memcpy(&snap, &arena, sizeof arena);
+                { CPU t = cpu; t.x[0] = e; G_332418_orig(&t); }
+                memcpy(&after, &arena, sizeof arena);
+                memcpy(&arena, &snap, sizeof arena);
+                { CPU t = cpu; t.x[0] = e; rt_call(&t, G_BASE + 0x332418); }
+                if (memcmp(&arena, &after, sizeof arena)) { diff++; rt_log("porttest: CEntity::Remove differs in round %d\n", i); }
+                if (memcmp(&snap, &after, sizeof arena)) removed++;
+            }
         }
         M64(ptrVar) = keepPtr; M64(secVar) = keepSec;
-        rt_log("porttest: CEntity::Add, %d differing runs of 1500 rounds (%d changed the world)\n", diff, touched);
+        rt_log("porttest: CEntity::Add and Remove, %d differing runs of 1500 rounds (%d added, %d removed something)\n", diff, touched, removed);
     }
     /* more CPed ports (recomp/engine/src/pedx.rs) on random peds, with fake object and stats pools */
     {
