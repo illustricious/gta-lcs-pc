@@ -85,20 +85,20 @@ Left open (the user chose to do these later):
   output, a failed build leaves the old exe):
 
 ```powershell
-$env:PYTHONPATH="$PWD\.tools\py"; $env:RUSTUP_TOOLCHAIN="stable"; python recompuild.py --no-lift --llvm .tools\llvm-mingw-20261020-ucrt-x86_64in --libs build\data\lib --icon-res build\dataes
+$env:PYTHONPATH="$PWD\.tools\py"; $env:RUSTUP_TOOLCHAIN="stable"; python recomp\build.py --no-lift --llvm .tools\llvm-mingw-20261020-ucrt-x86_64\bin --libs build\data\lib --icon-res build\data\res
 ```
 
 - After changing `recomp/engine`, rebuild the committed `prebuilt/x86_64-pc-windows-gnu/liblcs_engine.a`:
 
 ```powershell
-$env:CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$env:USERPROFILE=~" + [char]0x1f + "--remap-path-prefix=$PWD=."; cargo build --release --target x86_64-pc-windows-gnu --manifest-path recomp\engine\Cargo.toml --target-dir buildecomp\engine-prebuilt
+$env:CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$env:USERPROFILE=~" + [char]0x1f + "--remap-path-prefix=$PWD=."; cargo build --release --target x86_64-pc-windows-gnu --manifest-path recomp\engine\Cargo.toml --target-dir build\recomp\engine-prebuilt
 ```
 
 - **The user plays in test windows and has real saves.** Test with `--hidden` and set `LCS_USER_DIR` to a scratch
   folder holding a copy of the saves.
 - Scripted test: `build\lcs.exe --hidden --size 1280 720 --no-audio --frames N --press 700 0 --mpress 300 0
-  --teleport 1144 -600 16 0 --shots N <pattern>`, then `python -I recomp	oolsmp2png.py file.bmp`.
+  --teleport 1144 -600 16 0 --shots N <pattern>`, then `python -I recomp\tools\bmp2png.py file.bmp`.
 - Verification: `LCS_RS_VERIFY=1` (not thread-safe: do not call ported functions from other threads),
   `LCS_PORT_TEST=1` for random-input tests.
-- `buildngle-vulkan\` holds DLLs copied from another application, for a local test only. Never ship them.
+- `build\angle-vulkan\` holds DLLs copied from another application, for a local test only. Never ship them.
 - The user writes casual Indonesian.
