@@ -102,7 +102,7 @@ unsafe fn next_key_frame(c: *mut Cpu, this: u64) -> u32 {
 }
 
 /// CAnimBlendNode::FindKeyFrame(time): the key frame that covers `time`; false when a non-looped animation has ended.
-unsafe fn find_key_frame(c: *mut Cpu, this: u64, mut time: f32) -> u32 {
+pub(crate) unsafe fn find_key_frame(c: *mut Cpu, this: u64, mut time: f32) -> u32 {
     let seq = r64(this + 0x20);
     let count = ri16(seq + 2) as i32;
     if count < 1 {
@@ -263,7 +263,7 @@ with_result!(
     }
 );
 
-unsafe fn update(c: &mut Cpu, this: u64, translation: u64, rotation: u64, speed: f32) -> u32 {
+pub(crate) unsafe fn update(c: &mut Cpu, this: u64, translation: u64, rotation: u64, speed: f32) -> u32 {
     w64(translation, 0);
     w32(translation + 8, 0);
     w64(rotation, 0);

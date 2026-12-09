@@ -33,6 +33,7 @@ mod path; // CPathFind, uses query! and change_at!
 mod pedx; // more CPed functions, uses change_at!
 mod quat; // CQuaternion
 mod anim2; // CAnimBlendNode pose evaluation, after animation and quat
+mod anim3; // per-bone pose callbacks
 mod world; // CWorld
 pub mod verify;
 mod wheel;

@@ -563,4 +563,62 @@ void port_test(CPU *c) {
         }
         rt_log("porttest: 6000 rounds of the animation node ports done\n");
     }
+    /* per-bone pose callbacks (recomp/engine/src/anim3.rs) on random skeleton updates */
+    {
+        extern void G_2e9288_orig(CPU *);
+        enum { SLOTS = 3, BONES = 4 };
+        static uint8_t fr[SLOTS][10 * 0x10 + 0x20], sq[SLOTS][0x20], nd[SLOTS][BONES][0x30], saved[SLOTS][BONES][0x30], after[SLOTS][BONES][0x30];
+        static uint8_t as[SLOTS][0x40], bone[BONES][0x20], bframe[BONES][0x60], ud[0x70];
+        for (int i = 0; i < 3000; i++) {
+            int slots = 1 + rnd(SLOTS);
+            memset(ud, 0, sizeof ud);
+            M32((uint64_t)ud) = rnd(3) ? 1 : 0;
+            for (int s = 0; s < slots; s++) {
+                int translation = rnd(2), rotation = rnd(4) != 0, count = 1 + rnd(6);
+                unsigned stride = translation ? 0x10 : 0xa;
+                memset(fr[s], 0, sizeof fr[s]);
+                for (int k = 0; k < count + 1; k++) {
+                    uint8_t *f = fr[s] + k * stride;
+                    for (int j = 0; j < 4; j++) M16((uint64_t)f + 2 * j) = half_of(pick(-1.0f, 1.0f));
+                    M16((uint64_t)f + 8) = half_of(frnd(0.02f, 0.4f));
+                    if (translation) for (int j = 0; j < 3; j++) M16((uint64_t)f + 0xa + 2 * j) = half_of(pick(-3.0f, 3.0f));
+                }
+                M16((uint64_t)sq[s]) = (uint16_t)(rotation | (translation << 1));
+                M16((uint64_t)sq[s] + 2) = (uint16_t)count;
+                M64((uint64_t)sq[s] + 8) = (uint64_t)fr[s];
+                M16((uint64_t)as[s] + 0x10) = (uint16_t)(rnd(0x40) | (rnd(3) == 0 ? 0x10 : 0) | 1);
+                MF32((uint64_t)as[s] + 0x14) = pick(0.0f, 0.1f);
+                MF32((uint64_t)as[s] + 0x18) = rnd(5) ? frnd(0.0f, 0.6f) : 0.0f;
+                MF32((uint64_t)as[s] + 0x3c) = pick(0.0f, 1.0f);
+                for (int b = 0; b < BONES; b++) {
+                    memset(nd[s][b], 0, 0x30);
+                    M64((uint64_t)nd[s][b] + 8) = (uint64_t)stride * rnd(count);
+                    M64((uint64_t)nd[s][b] + 0x10) = (uint64_t)stride * rnd(count);
+                    MF32((uint64_t)nd[s][b] + 0x18) = rnd(4) ? pick(-0.1f, 0.3f) : 0.0f;
+                    M64((uint64_t)nd[s][b] + 0x20) = rnd(8) ? (uint64_t)sq[s] : 0;
+                    M64((uint64_t)nd[s][b] + 0x28) = (uint64_t)as[s];
+                }
+                M64((uint64_t)ud + 8 + 8 * s) = (uint64_t)nd[s][0];
+            }
+            for (int b = 0; b < BONES; b++) {
+                for (unsigned k = 0; k < 0x20; k++) bone[b][k] = 0;
+                M8((uint64_t)bone[b]) = (uint8_t)(rnd(8) & 6); /* flags 2 and 4 only */
+                for (int k = 0; k < 3; k++) MF32((uint64_t)bone[b] + 4 + 4 * k) = pick(-2.0f, 2.0f);
+                M64((uint64_t)bone[b] + 0x10) = (uint64_t)bframe[b];
+                for (unsigned k = 0; k < 0x60; k++) bframe[b][k] = (uint8_t)rnd(256);
+            }
+            int skinned = rnd(2);
+            for (int b = 0; b < BONES; b++) callx(c, skinned ? 0x2e9344 : 0x2e94e0, (uint64_t)bone[b], (uint64_t)ud, 0, 0, 0, 0, 0);
+            /* UpdateKeyframes: original and port from the same saved node arrays */
+            memset(ud, 0, sizeof ud);
+            for (int s = 0; s < slots; s++) M64((uint64_t)ud + 8 + 8 * s) = (uint64_t)nd[s][0];
+            memcpy(saved, nd, sizeof nd);
+            { CPU keep = *c; c->x[0] = (uint64_t)bone; c->x[1] = (uint64_t)ud; c->x[2] = BONES; G_2e9288_orig(c); *c = keep; }
+            memcpy(after, nd, sizeof nd);
+            memcpy(nd, saved, sizeof nd);
+            callx(c, 0x2e9288, (uint64_t)bone, (uint64_t)ud, BONES, 0, 0, 0, 0);
+            if (memcmp(after, nd, sizeof nd)) rt_log("porttest: UpdateKeyframes differs in round %d\n", i);
+        }
+        rt_log("porttest: 3000 rounds of the bone callback ports done\n");
+    }
 }

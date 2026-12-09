@@ -238,3 +238,14 @@ Build it with `--remap-path-prefix` for the repository folder and your home fold
 - Pitfalls: ARM `b.hi` after `fcmp x, #0.0` also takes NaN (`hi()` in the file); and the test helper `pick()` returns 0
   one time in twelve, so a duration drawn with it made FindKeyFrame loop forever in the original as well (use `frnd`).
 - Still recompiled C: the per-bone callbacks (NodeUpdateCallBack*) that apply these results to the skeleton.
+
+## Per-bone pose callbacks (9 Dec 2026, `anim3.rs`)
+- 5 ports: NodeUpdateCallBackSkinned / NonSkinned (blend the nodes of every association in play into the bone's frame, with the
+  hemisphere flip for skinned bones), NodeUpdateCallBackOffscreen, RslAnimBlendNodeUpdateKeyframes, and
+  CQuaternion::Get(RslMatrix *) (quaternion to matrix).
+- Bones flagged 8 (velocity extraction, while the clump flag is set) are routed to the four velocity callbacks, which are still
+  recompiled C (0x2e97e4, 0x2e9a88, 0x2e9dc8, 0x2ea0ac); the ports call them through their PLT entries so they can be ported later.
+- Verified: 3000 random skeleton updates (up to 3 associations, 4 bones, flags 2/4, priority weights), shadow verification of
+  both callbacks over every region they write (update data, first node of each association, the bone's frame), a direct
+  original-vs-port comparison for UpdateKeyframes (its nodes are too many for regions), and a scripted session (16.6M port
+  calls overall), 0 mismatches. The bone flags 8 path is not covered by the random test (it needs a clump).

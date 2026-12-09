@@ -63,14 +63,14 @@ unsafe fn length_squared(a: u64) -> f32 {
     fma(q(a, 3), q(a, 3), s)
 }
 
-unsafe fn dot(a: u64, b: u64) -> f32 {
+pub(crate) unsafe fn dot(a: u64, b: u64) -> f32 {
     let s = q(a, 1) * q(b, 1);
     let s = fma(q(a, 0), q(b, 0), s);
     let s = fma(q(a, 2), q(b, 2), s);
     fma(q(a, 3), q(b, 3), s)
 }
 
-unsafe fn normalise(a: u64) {
+pub(crate) unsafe fn normalise(a: u64) {
     let len2 = length_squared(a);
     if len2 == 0.0 {
         put(a, 3, 1.0);
@@ -236,12 +236,46 @@ pub unsafe extern "C" fn G_3a57c0(c: *mut Cpu) {
     });
 }
 
+/// CQuaternion::Get(RslMatrix *): the rotation matrix of the quaternion (3 x 3 floats, rows 0x10 apart).
+pub(crate) unsafe fn to_matrix(quat: u64, m: u64) {
+    let (x, y, z, w) = (q(quat, 0), q(quat, 1), q(quat, 2), q(quat, 3));
+    let (x2, y2, z2) = (x + x, y + y, z + z);
+    let xx = x * x2;
+    let xy = x * y2;
+    let wz = w * z2;
+    let yw = y2 * w;
+    let yy = y * y2;
+    let zz = z * z2;
+    let xz = x * z2;
+    let yz = y * z2;
+    let xw = x2 * w;
+    let (m10, m04, m20, m24, m08, m18) = (xy - wz, xy + wz, xz + yw, yz - xw, xz - yw, yz + xw);
+    let (m00, m14, m28) = (1.0 - (yy + zz), 1.0 - (xx + zz), 1.0 - (xx + yy));
+    put(m, 4, m10);
+    put(m, 8, m20);
+    put(m, 1, m04);
+    put(m, 9, m24);
+    put(m, 2, m08);
+    put(m, 6, m18);
+    put(m, 0, m00);
+    put(m, 5, m14);
+    put(m, 10, m28);
+}
+extern "C" {
+    fn G_3a5168_orig(c: *mut Cpu);
+}
+#[no_mangle]
+pub unsafe extern "C" fn G_3a5168(c: *mut Cpu) {
+    let m = (*c).x[1];
+    verify::port_regions(c, G_3a5168_orig, Ret::None, &[(m, 0x2c), (0, 0), (0, 0), (0, 0)], |c| unsafe { to_matrix(c.x[0], c.x[1]) });
+}
+
 unsafe fn copy4(dst: u64, src: u64) {
     for i in 0..4 {
         put(dst, i, q(src, i));
     }
 }
-unsafe fn lanes(dst: u64, a: u64, b: u64, f: impl Fn(f32, f32) -> f32) {
+pub(crate) unsafe fn lanes(dst: u64, a: u64, b: u64, f: impl Fn(f32, f32) -> f32) {
     for i in 0..4 {
         put(dst, i, f(q(a, i), q(b, i)));
     }
