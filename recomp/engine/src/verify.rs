@@ -38,6 +38,15 @@ extern "C" {
     fn rt_engine_mismatch(original: usize, ours: u64, theirs: u64);
 }
 
+/// Count one comparison done by the port itself (for ports that cannot run both versions on the same memory).
+pub unsafe fn record(original: unsafe extern "C" fn(*mut Cpu), ours: u64, theirs: u64) {
+    CALLS.fetch_add(1, Ordering::Relaxed);
+    if ours != theirs {
+        MISMATCHES.fetch_add(1, Ordering::Relaxed);
+        rt_engine_mismatch(original as usize, ours, theirs);
+    }
+}
+
 /// Run a port. While verifying, the original also runs on a copy of the CPU (the ported functions
 /// are leaves that only touch registers) and the results are compared bit for bit.
 #[inline]

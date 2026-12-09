@@ -402,3 +402,26 @@ Faithful ports, no behaviour change (the handling override factors tried the sam
   code the lock threshold does not depend on the frame rate.
 - Checked: with the fix on, both marks read 0 through a scripted session on foot among traffic. Not checked: braking
   distance or feel while riding.
+
+## Peds popping in; fades too fast at high frame rates (`spawn_fade`, 8 Dec 2026)
+- Measured on a Portland street, draw_distance 2.0: 70 of 171 new peds appeared inside the view, all fully opaque. The
+  game sets the distance alpha to 0 for random cars and road blocks, but not for random peds.
+- `CEntity::UpdateDistanceFade` adds dv_fadeInRate (32) per frame: 8 frames, 0.07 s at 120 fps.
+- `recomp/engine/src/fade.rs`: UpdateDistanceFade rewritten with amounts that follow the time step; peds created by
+  `CPopulation::AddToPopulation` start at alpha 0. `spawn_fade=<seconds>` (default 0.5, 0 = original) in lcs.ini.
+- After: 0 of 115 new peds in view were opaque when they appeared. Forcing alpha 70 on all peds shows the renderer
+  draws them translucent. Verification (original rates) ran with 0 mismatches.
+- Not covered: peds removed while in view (9 and 29 in the two measured runs) still vanish at once. World geometry and
+  texture pop-in is not changed.
+- `LCS_USER_DIR=<folder>` makes an installed build use that folder for saves, settings and the log (for tests).
+
+## world_fade: two defects, one fixed (9 Dec 2026)
+- Fixed: the game records draws on one thread and issues the GL calls on another (lglRenderQueue), so setting the
+  dissolve uniform from the recording thread hit unrelated draws. The value now travels in the queue as a glLineWidth
+  call with an impossible width (`rt_gl_line_width`, rt/dissolve.c). With one render pass and the markers, a
+  screenshot showed the player drawn normally.
+- Still broken: calling `cWorldStream::Render(1)` a second time per frame makes the player disappear while a fade runs,
+  with or without dissolve markers. A second `Render(2)` does not. The side effect inside Render(1) is not identified.
+  One run with the removal of old sector models deferred and no second pass exited with a fatal error (not reproduced
+  or traced). `world_fade` stays 0.
+- The earlier `LCS_WORLD_FADE_DBG=4` / `8` observations were not meaningful: the passes are 1 and 2, there is no 0.

@@ -3,6 +3,7 @@
  *
  *   lcs-data --dest <install>\data                 pull from a phone over ADB (USB debugging)
  *   lcs-data --dest <dir> --apks <folder> [--obb F] use APK files (and an old OBB) already on this PC
+ *   lcs-data --dest <dir> --apk <file.apk>          use one merged APK that holds both libraries and data
  *
  * APKs are zip files; they are unpacked with Windows' own tar.exe. The radio stations are not in the current
  * Android release: when the old main.*.obb is present, its MP3 entries that the new data_main.wad lacks are
@@ -158,11 +159,11 @@ static void pull_from_phone(char *apk_dir, char *obb) {
 }
 
 /* ---- APK unpacking ------------------------------------------------------------------------------------ */
-static void unpack(const char *apk_dir) {
+static void unpack(const char *apk_dir, const char *apk_name) { /* apk_name: one file or a wildcard */
     char pattern[MAX_PATH], cmd[2048], out_dir[MAX_PATH]; WIN32_FIND_DATAA fd;
     int have_lib = 0;
     snprintf(out_dir, sizeof out_dir, "%s\\unpacked", stage); mkdirs(out_dir);
-    snprintf(pattern, sizeof pattern, "%s\\*.apk", apk_dir);
+    snprintf(pattern, sizeof pattern, "%s\\%s", apk_dir, apk_name);
     HANDLE h = FindFirstFileA(pattern, &fd);
     if (h == INVALID_HANDLE_VALUE) fail("no .apk files in %s", apk_dir);
     do {
@@ -273,14 +274,17 @@ static void build_radio(const char *obb, const char *base_wad, const char *out_p
 }
 
 int main(int argc, char **argv) {
-    char apk_dir[MAX_PATH] = "", obb[MAX_PATH] = "";
+    char apk_dir[MAX_PATH] = "", obb[MAX_PATH] = "", one[MAX_PATH] = "", *apk_name = "*.apk";
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--dest") && i + 1 < argc) snprintf(dest, sizeof dest, "%s", argv[++i]);
         else if (!strcmp(argv[i], "--apks") && i + 1 < argc) snprintf(apk_dir, sizeof apk_dir, "%s", argv[++i]);
+        else if (!strcmp(argv[i], "--apk") && i + 1 < argc) {
+            if (!GetFullPathNameA(argv[++i], sizeof one, one, 0)) one[0] = 0;
+        }
         else if (!strcmp(argv[i], "--obb") && i + 1 < argc) snprintf(obb, sizeof obb, "%s", argv[++i]);
         else if (!strcmp(argv[i], "--adb") && i + 1 < argc) snprintf(adb, sizeof adb, "%s", argv[++i]);
         else if (!strcmp(argv[i], "--no-pause")) pause_at_end = 0;
-        else { printf("usage: lcs-data --dest DIR [--apks DIR] [--obb FILE] [--adb PATH] [--no-pause]\n"); return 2; }
+        else { printf("usage: lcs-data --dest DIR [--apks DIR | --apk FILE] [--obb FILE] [--adb PATH] [--no-pause]\n"); return 2; }
     }
     if (!dest[0]) { printf("usage: lcs-data --dest DIR [--apks DIR] [--obb FILE]\n"); return 2; }
     printf("GTA: Liberty City Stories PC - game data setup\n"
@@ -288,8 +292,14 @@ int main(int argc, char **argv) {
     mkdirs(dest);
     snprintf(stage, sizeof stage, "%s\\.setup-temp", dest);
     remove_tree(stage); mkdirs(stage);
+    if (one[0]) {
+        char *slash = strrchr(one, '\\');
+        if (!slash || !exists(one)) fail("APK not found: %s", one);
+        *slash = 0; apk_name = slash + 1;
+        snprintf(apk_dir, sizeof apk_dir, "%s", one);
+    }
     if (!apk_dir[0]) pull_from_phone(apk_dir, obb);
-    unpack(apk_dir);
+    unpack(apk_dir, apk_name);
     char music[MAX_PATH], base_wad[MAX_PATH];
     snprintf(music, sizeof music, "%s\\assets\\data_music.wad", dest);
     snprintf(base_wad, sizeof base_wad, "%s\\assets\\data_main.wad", dest);

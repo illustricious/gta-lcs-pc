@@ -49,6 +49,21 @@ HOST_HOOKS = {'G': {0x370b30, 0x527bf4, 0x41e0cc, 0x48ca2c, 0x4106e8,
                     0x4a4408, 0x4a3c40, 0x483a98,  # modern HUD: radar ring, weapon picture, clock (recomp/engine/src/hud.rs)
                     0x47db64, 0x483db0, 0x482950, 0x482b48, 0x483364,  # CHud draw parts: HUD settings (recomp/engine/src/hud.rs)
                     0x4f7414, 0x4f7aa4,  # CVehicle::ProcessWheel / ProcessBikeWheel: skid_fix (recomp/engine/src/wheel.rs)
+                    # CMatrix / CVector / CGeneral (recomp/engine/src/math.rs)
+                    0x322130, 0x33135c, 0x34a1d0, 0x351de8, 0x3a5c10, 0x3a5c54, 0x3a5c98, 0x3a5d20, 0x4083c0, 0x5079c8,
+                    0x33c88c, 0x33c8b8, 0x33c914, 0x33c9c0, 0x33ca3c,
+                    # CPhysical forces, CEntity queries and references (recomp/engine/src/physics.rs)
+                    0x348500, 0x348568, 0x3487c4, 0x348afc, 0x348b4c, 0x348c4c, 0x348c80, 0x34a078, 0x34de84, 0x34e374,
+                    0x34e3d8, 0x350064, 0x34de44, 0x3319b0, 0x331afc, 0x3ed78c, 0x35dc00, 0x35dc58, 0x35dc9c, 0x35dd0c,
+                    # CVehicle / CAutomobile / CBike queries (recomp/engine/src/vehicle.rs)
+                    0x4f71a0, 0x4e7178, 0x4f80d8, 0x4f9104, 0x4f917c, 0x4f9264, 0x4f9280, 0x4f93a0, 0x4f93f4, 0x4f9430,
+                    0x4f9468, 0x4f9484, 0x4f94b8, 0x4f94e0, 0x4f950c, 0x4f9728, 0x4f9764, 0x4f97c0, 0x4f9820, 0x4f9ad4,
+                    0x4f9b84, 0x4f9dfc, 0x4c5a08, 0x4c64d8, 0x4c8354, 0x4d65c4, 0x4d9960, 0x4dae74, 0x4e2908,
+                    # CPed queries and small state changes (recomp/engine/src/ped.rs)
+                    0x41a628, 0x41b178, 0x41b1ac, 0x41b3f0, 0x41b6a4, 0x41c24c, 0x41cecc, 0x425314, 0x41de58, 0x41e4e8,
+                    0x42b25c, 0x42b27c, 0x42cbe0, 0x42cc00, 0x434ab0, 0x435fbc, 0x448b80, 0x457248, 0x41b1bc, 0x41b370,
+                    0x422058, 0x42a020, 0x433dd0, 0x435f04, 0x435f34, 0x434700,
+                    0x331460, 0x463948, 0x46585c,  # ped and car fade-in (recomp/engine/src/fade.rs)
                     0x328188,  # CCamera::Process: car and ped generation distance x draw distance (recomp/engine/src/camera.rs)
                     0x543b7c,  # Touchscreen::Render: on-screen controls hidden (rt/tweaks.c)
                     # CCamera / CCam queries and setters (recomp/engine/src/camera.rs)

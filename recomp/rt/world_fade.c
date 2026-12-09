@@ -19,7 +19,19 @@
 extern void G_39d28c_orig(CPU *c);
 extern void G_39bfd0_orig(CPU *c);
 extern void G_39ef48_orig(CPU *c);
-void rt_dissolve_set(float v);
+
+/* The game records its draws on one thread and a second thread issues the GL calls (lglRenderQueue), so the dissolve
+ * value has to travel in that queue: it is recorded as a glLineWidth call with a value no real width has, which
+ * rt_gl_line_width (rt/dissolve.c) turns back into the dissolve value on the GL thread. The game only sets a line
+ * width for its debug zone drawing. */
+#define G_BASE 0x200000000ull
+#define LGL_LINE_WIDTH 0x5a88b8 /* LgGlAPI::glLineWidth(float) */
+static void queue_dissolve(CPU *c, float v) {
+    CPU keep = *c;
+    c->v[0].f[0] = -1001.0f - v;
+    rt_call(c, G_BASE + LGL_LINE_WIDTH);
+    *c = keep;
+}
 
 static int in_swap;          /* inside the swap call: RemoveOldSectorModels is deferred */
 static int deferred;         /* the swap skipped RemoveOldSectorModels */
@@ -51,7 +63,6 @@ static void call_remove_old(CPU *c, uint64_t w) {
 static void end_fade(CPU *c, const char *why) {
     if (fading && rt_verbose) rt_log("swap: fade end (%s)\n", why);
     fading = 0;
-    rt_dissolve_set(1.0f);
     if (deferred) { deferred = 0; call_remove_old(c, cw); }
 }
 
@@ -119,9 +130,9 @@ void G_39d28c(CPU *c) {
 
 /* swap the cWorldStream fields that name the current and the old sector */
 static void swap_sectors(uint64_t w) {
-    uint8_t tmp[0x30];
-    memcpy(tmp, (void *)(w + 0x30), 0x30); memcpy((void *)(w + 0x30), (void *)(w + 0x78), 0x30); memcpy((void *)(w + 0x78), tmp, 0x30);
-    /* +0x30..0x5f <-> +0x78..0xa7 covers the vectors, cells and flags that SwapToStreamedSector exchanges */
+    uint8_t tmp[0x31];
+    memcpy(tmp, (void *)(w + 0x30), 0x31); memcpy((void *)(w + 0x30), (void *)(w + 0x78), 0x31); memcpy((void *)(w + 0x78), tmp, 0x31);
+    /* +0x30..0x60 <-> +0x78..0xa8 covers the vectors, cells and flags that SwapToStreamedSector exchanges */
 }
 
 void G_39ef48(CPU *c) {
@@ -131,15 +142,15 @@ void G_39ef48(CPU *c) {
     if (vec_first(cw, 0x80) != old_sector) { aborted++; G_39ef48_orig(c); end_fade(c, "old sector gone"); return; }
     if (t >= 1.0f) { G_39ef48_orig(c); end_fade(c, "done"); return; }
     /* new sector: the pixels where noise < t */
-    rt_dissolve_set(t);
+    queue_dissolve(c, t);
     G_39ef48_orig(c);
     CPU after = *c;
     /* old sector: the other pixels */
     *c = args;
     swap_sectors(cw);
-    rt_dissolve_set(-(t > 1e-4f ? t : 1e-4f));
+    queue_dissolve(c, -(t > 1e-4f ? t : 1e-4f));
     G_39ef48_orig(c);
     swap_sectors(cw);
-    rt_dissolve_set(1.0f);
+    queue_dissolve(c, 1.0f);
     *c = after;
 }

@@ -13,14 +13,20 @@
 mod animation;
 mod camera;
 mod cpu;
+mod fade;
 mod guest;
 mod handling;
 mod hud;
 mod lod;
+mod math;
 mod mem;
 mod pad;
+mod physics;
 mod timecycle;
 mod transmission;
+#[macro_use]
+mod vehicle;
+mod ped; // after vehicle: uses its query! macro
 pub mod verify;
 mod wheel;
 

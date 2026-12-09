@@ -34,8 +34,9 @@ typedef struct Settings {
     int hud_modern;      /* health and armour ring, frameless weapon, clock above money */
     int touch_controls;  /* draw the Android on-screen controls */
     int skid_fix;        /* clear the tyre "already skidding" mark before each wheel step */
+    float spawn_fade;    /* seconds peds and cars take to fade in; 0 = the original behaviour */
 } Settings;
-static Settings cfg = {1, 28.0f, 1.0f, 0.0f, 1.0f, 1.0f, .fx = {0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f}, .skid_fix = 1};
+static Settings cfg = {1, 28.0f, 1.0f, 0.0f, 1.0f, 1.0f, .fx = {0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f}, .skid_fix = 1, .spawn_fade = 0.5f};
 static char ini_path[600];
 
 static const char *DEFAULT_INI =
@@ -83,6 +84,8 @@ static const char *DEFAULT_INI =
     "fx_contrast=1.0\n"
     "fx_saturation=1.0\n"
     "; 1 = tyres get their grip back after a skid (the original keeps it reduced after the first one); 0 = original\n"
+    "; seconds peds and cars take to fade in when they appear (the game does it in 8 frames, and not at all for peds); 0 = original\n"
+    "spawn_fade=0.5\n"
     "skid_fix=1\n"
     "; HUD style: legacy (the game's own) or modern (GTA IV style: health and armour ring around the radar)\n"
     "hud_style=legacy\n"
@@ -165,6 +168,7 @@ void tweaks_set(const char *line, const char *val) {
     else if (!strcmp(line, "world_fade")) cfg.world_fade = (float)atof(val);
     else if (!strcmp(line, "touch_controls")) cfg.touch_controls = atoi(val);
     else if (!strcmp(line, "skid_fix")) cfg.skid_fix = atoi(val);
+    else if (!strcmp(line, "spawn_fade")) cfg.spawn_fade = (float)atof(val);
     else if (!strcmp(line, "draw_distance")) cfg.draw_distance = (float)atof(val);
     else if (!strcmp(line, "res_scale")) cfg.res_scale = (float)atof(val);
     else if (!strcmp(line, "fps_cap")) plat.fps_cap = atoi(val);
@@ -513,6 +517,7 @@ void tweaks_apply(CPU *c) {
             void lcs_set_hud_style(int modern); lcs_set_hud_style(cfg.hud_modern);
         }
         { void lcs_set_skid_fix(int on); lcs_set_skid_fix(cfg.skid_fix); }
+        { void lcs_set_spawn_fade(float s); lcs_set_spawn_fade(cfg.spawn_fade); }
         { void lcs_set_generation_scale(float s); const char *g = getenv("LCS_GEN"); /* tests: override */
           lcs_set_generation_scale(g ? (float)atof(g) : cfg.draw_distance); }
         if (rt_verbose) vehicle_diag();

@@ -86,6 +86,7 @@ Type: files; Name: "{app}\build.log"
 var
   SourcePage: TInputOptionWizardPage;
   ApkPage: TInputDirWizardPage;
+  OneApkPage: TInputFileWizardPage;
   ObbPage: TInputFileWizardPage;
   DownloadPage: TDownloadWizardPage;
 
@@ -97,13 +98,18 @@ begin
     'Its data (about 2.5 GB) is copied, and its program code is recompiled for Windows on this PC.', True, False);
   SourcePage.Add('From my Android phone over USB (USB debugging / ADB)');
   SourcePage.Add('From APK files already on this PC (base.apk, split_config.arm64_v8a.apk, split_data_main.apk)');
+  SourcePage.Add('From a single APK file that holds the whole game (merged APK, 64-bit)');
   SourcePage.SelectedValueIndex := 0;
 
   ApkPage := CreateInputDirPage(SourcePage.ID, 'APK files', 'Folder that contains the APK files',
     'Select the folder with base.apk, split_config.arm64_v8a.apk and split_data_main.apk.', False, '');
   ApkPage.Add('');
 
-  ObbPage := CreateInputFilePage(ApkPage.ID, 'Radio (optional)', 'Old expansion file for the radio stations',
+  OneApkPage := CreateInputFilePage(ApkPage.ID, 'APK file', 'The single APK that holds the whole game',
+    'Select the merged APK. It must contain the arm64-v8a libraries and the game data.');
+  OneApkPage.Add('APK file:', 'APK files|*.apk|All files|*.*', '.apk');
+
+  ObbPage := CreateInputFilePage(OneApkPage.ID, 'Radio (optional)', 'Old expansion file for the radio stations',
     'The current Android release has no radio music. If you have the older main.*.com.rockstargames.gtalcs.obb, ' +
     'select it to add the radio stations. Leave empty to skip.');
   ObbPage.Add('OBB file:', 'OBB files|*.obb|All files|*.*', '.obb');
@@ -114,7 +120,9 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := ((PageID = ApkPage.ID) or (PageID = ObbPage.ID)) and (SourcePage.SelectedValueIndex = 0);
+  Result := ((PageID = ApkPage.ID) and (SourcePage.SelectedValueIndex <> 1))
+         or ((PageID = OneApkPage.ID) and (SourcePage.SelectedValueIndex <> 2))
+         or ((PageID = ObbPage.ID) and (SourcePage.SelectedValueIndex = 0));
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -122,6 +130,10 @@ begin
   Result := True;
   if (CurPageID = ApkPage.ID) and not FileExists(AddBackslash(ApkPage.Values[0]) + 'base.apk') then begin
     MsgBox('base.apk was not found in that folder.', mbError, MB_OK);
+    Result := False;
+  end;
+  if (CurPageID = OneApkPage.ID) and not FileExists(OneApkPage.Values[0]) then begin
+    MsgBox('Select the APK file first.', mbError, MB_OK);
     Result := False;
   end;
   if CurPageID = wpReady then begin
@@ -170,8 +182,11 @@ begin
   { setup.exe /APKS="folder" (unattended installs and tests) }
   if ExpandConstant('{param:APKS|}') <> '' then
     Params := Params + ' --apks "' + ExpandConstant('{param:APKS|}') + '"'
-  else if SourcePage.SelectedValueIndex = 1 then begin
-    Params := Params + ' --apks "' + ApkPage.Values[0] + '"';
+  else if SourcePage.SelectedValueIndex > 0 then begin
+    if SourcePage.SelectedValueIndex = 1 then
+      Params := Params + ' --apks "' + ApkPage.Values[0] + '"'
+    else
+      Params := Params + ' --apk "' + OneApkPage.Values[0] + '"';
     if ObbPage.Values[0] <> '' then
       Params := Params + ' --obb "' + ObbPage.Values[0] + '"';
   end;

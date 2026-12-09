@@ -124,3 +124,24 @@ The output is `build/lcs.exe`. The installer is described in [recomp/installer/R
 | [recomp/SETTINGS.md](recomp/SETTINGS.md) | Settings, the host menu and engine notes |
 | [recomp/PLAN.md](recomp/PLAN.md) | Roadmap |
 | [STARTUP.md](STARTUP.md) | The Android startup sequence |
+
+## Mods (prototype)
+
+Create `mods/` next to `lcs.exe`. Each mod can have its own folder that mirrors the paths inside `data_main.wad`:
+
+```
+mods/my-sky/data/timecyc.dat
+mods/my-cars/data/handling.cfg
+```
+
+- Files directly under `mods/` (`mods/data/...`) work too.
+- When two mods replace the same file, the later one in alphabetical order wins. Folders starting with `_` or `.` are off.
+- `lcs.log` lists what was loaded, overridden or ignored. The WAD is never modified.
+- Only replacing existing files is supported, and only `data/timecyc.dat` has been tested in game.
+
+To get the original files (needs Python):
+
+```powershell
+python recomp/tools/wad.py list <data_main.wad> <libGame.so>
+python recomp/tools/wad.py extract <data_main.wad> mods/my-mod data/handling.cfg
+```

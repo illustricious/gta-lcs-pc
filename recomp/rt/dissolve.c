@@ -139,6 +139,15 @@ void rt_dissolve_set(float v) {
     if (use) use(cur_prog);
 }
 
+/* glLineWidth thunk: values below -999 are queued dissolve changes (rt/world_fade.c), everything else is a width. */
+void rt_gl_line_width(float width) {
+    typedef void (__stdcall *WidthFn)(float);
+    static WidthFn fn;
+    if (width <= -999.0f) { rt_dissolve_set(-1001.0f - width); return; }
+    if (!fn) fn = (WidthFn)gl("glLineWidth");
+    fn(width);
+}
+
 void rt_dissolve_init(void) {
     const char *e = getenv("LCS_DISSOLVE_TEST"); /* tests: dither the whole scene at this level */
     if (e) cur_value = (float)atof(e);

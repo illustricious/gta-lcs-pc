@@ -19,13 +19,13 @@ GAME = re.compile(r'^_ZN\d+([Cc][A-Z]\w*)')  # C*/c* engine classes = game code
 
 
 # Exported from Rust but only wrapping the recompiled original (CCamera::Process, the CHud draw parts, wheel forces): not rewritten.
-WRAPPERS = {0x328188, 0x4a4408, 0x4a3c40, 0x483a98, 0x47db64, 0x483db0, 0x482950, 0x482b48, 0x483364, 0x4f7414, 0x4f7aa4}
+WRAPPERS = {0x463948, 0x46585c, 0x328188, 0x4a4408, 0x4a3c40, 0x483a98, 0x47db64, 0x483db0, 0x482950, 0x482b48, 0x483364, 0x4f7414, 0x4f7aa4}
 
 
 def main():
     ported = set()
     for rs in (ROOT / 'recomp' / 'engine' / 'src').rglob('*.rs'):
-        ported |= {int(a, 16) for a in re.findall(r'extern "C" fn G_([0-9a-f]+)\(', rs.read_text())}
+        ported |= {int(a, 16) for a in re.findall(r'(?:extern "C" fn |vector_result!\(|physical!\(|query!\(|change!\()G_([0-9a-f]+)[(,]', rs.read_text())}
     ported -= WRAPPERS
     elf = ELFFile(open(LIB, 'rb'))
     text = elf.get_section_by_name('.text')['sh_size'] // 4

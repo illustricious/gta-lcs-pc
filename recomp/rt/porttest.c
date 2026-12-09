@@ -116,4 +116,140 @@ void port_test(CPU *c) {
         }
     }
     rt_log("porttest: 4000 rounds of the animation ports done\n");
+    /* matrix and angle ports (recomp/engine/src/math.rs) */
+    {
+        static float a[20], b[20], rsl[16], roots[2];
+        for (int i = 0; i < 4000; i++) {
+            for (int k = 0; k < 16; k++) { a[k] = pick(-50.0f, 50.0f); b[k] = pick(-50.0f, 50.0f); }
+            M64((uint64_t)a + 0x40) = rnd(2) ? (uint64_t)rsl : 0; /* with and without an attached RslMatrix */
+            M64((uint64_t)b + 0x40) = 0;
+            call(c, 0x34a1d0, (uint64_t)a, (uint64_t)b, 0, 0);
+            call(c, 0x351de8, (uint64_t)a, (uint64_t)b, 0, 0);
+            call(c, 0x351de8, (uint64_t)a, (uint64_t)a, 0, 0); /* in place */
+            float keep = c->v[2].f[0];
+            c->v[2].f[0] = pick(-7.0f, 7.0f);
+            call(c, 0x5079c8, (uint64_t)a, 0, pick(-7.0f, 7.0f), pick(-7.0f, 7.0f));
+            c->v[2].f[0] = pick(-20.0f, 20.0f);
+            call(c, 0x33ca3c, (uint64_t)&roots[0], (uint64_t)&roots[1], pick(-20.0f, 20.0f), pick(-20.0f, 20.0f));
+            c->v[2].f[0] = keep;
+            call(c, 0x33c8b8, 0, 0, pick(-2000.0f, 2000.0f), 0);
+            call(c, 0x33c9c0, 0, 0, pick(-50.0f, 50.0f), pick(-50.0f, 50.0f));
+        }
+        rt_log("porttest: 4000 rounds of the math ports done\n");
+    }
+    /* CPhysical ports (recomp/engine/src/physics.rs) on a made-up object */
+    {
+        static uint8_t ped[0x200];
+        static float force[4], point[4], out[4];
+        for (int i = 0; i < 4000; i++) {
+            for (unsigned k = 0; k < sizeof ped / 4; k++) MF32((uint64_t)ped + 4 * k) = pick(-6.0f, 6.0f);
+            MF32((uint64_t)ped + 0xf0) = frnd(0.5f, 3000.0f);
+            MF32((uint64_t)ped + 0xf4) = frnd(0.5f, 3000.0f);
+            MF32((uint64_t)ped + 0xfc) = rnd(2) ? frnd(0.0f, 0.1f) : frnd(0.1f, 1.0f);
+            M64((uint64_t)ped + 0x58) = rnd(2) ? 0x10000 : 0;
+            M8((uint64_t)ped + 0x12a) = (uint8_t)rnd(7);
+            for (int k = 0; k < 6; k++) M64((uint64_t)ped + 0x130 + 8 * k) = 1 + rnd(8);
+            for (int k = 0; k < 4; k++) { force[k] = pick(-900.0f, 900.0f); point[k] = pick(-5.0f, 5.0f); }
+            CPU keep = *c;
+            for (int k = 2; k < 6; k++) c->v[k].f[0] = pick(-5.0f, 5.0f);
+            call(c, 0x348c4c, (uint64_t)ped, 0, pick(-900.0f, 900.0f), pick(-900.0f, 900.0f));
+            call(c, 0x348c80, (uint64_t)ped, 0, pick(-900.0f, 900.0f), pick(-900.0f, 900.0f));
+            call(c, 0x34e374, (uint64_t)ped, (uint64_t)force, 0, 0);
+            c->x[2] = (uint64_t)point;
+            call(c, 0x34e3d8, (uint64_t)ped, (uint64_t)force, 0, 0);
+            call(c, 0x350064, (uint64_t)ped, (uint64_t)force, 0, 0);
+            c->x[8] = (uint64_t)out;
+            call(c, 0x34a078, (uint64_t)ped, (uint64_t)point, 0, 0);
+            call(c, 0x348b4c, (uint64_t)ped, 0, 0, 0);
+            call(c, 0x348afc, (uint64_t)ped, 0, 0, 0);
+            call(c, 0x34de44, (uint64_t)ped, 1 + rnd(8), 0, 0);
+            *c = keep;
+        }
+        rt_log("porttest: 4000 rounds of the physics ports done\n");
+    }
+    /* vehicle queries (recomp/engine/src/vehicle.rs) that need no model data */
+    {
+        static uint8_t car[0x800], handling[0x100], peds[2][0x80];
+        static const uint64_t reads[] = {0x4f71a0, 0x4f93a0, 0x4f93f4, 0x4f9430, 0x4f9b84, 0x4f9468, 0x4f9484, 0x4f94b8,
+                                         0x4f94e0, 0x4f950c, 0x4f9728, 0x4f9764, 0x4f9dfc, 0x4c64d8, 0x4d65c4, 0x4e2908,
+                                         0x4f97c0, 0x4c8354, 0x4dae74};
+        for (int i = 0; i < 4000; i++) {
+            memset(car, 0, sizeof car);
+            for (int k = 0x10; k < 0xb0; k += 4) MF32((uint64_t)car + k) = pick(-1.0f, 1.0f) * (rnd(2) ? 1.0f : 0.3f);
+            M64((uint64_t)car + 0x58) = rnd(512);
+            M16((uint64_t)car + 0x7c) = (uint16_t)(rnd(4) ? 0x80 + rnd(0x60) : rnd(2) ? 0x85 : 0xa7);
+            M64((uint64_t)car + 0x188) = (uint64_t)handling;
+            M8((uint64_t)handling + 0xcd) = (uint8_t)rnd(256);
+            M16((uint64_t)handling + 0xce) = (uint16_t)rnd(16);
+            M8((uint64_t)car + 0x242) = (uint8_t)rnd(2);
+            M8((uint64_t)car + 0x243) = (uint8_t)rnd(2);
+            M16((uint64_t)car + 0x244) = (uint16_t)(rnd(3) == 0 ? 0xffff : rnd(200));
+            for (int k = 0; k < 2; k++) M16((uint64_t)peds[k] + 0x7c) = (uint16_t)rnd(8);
+            M64((uint64_t)car + 0x248) = rnd(2) ? (uint64_t)peds[0] : 0;
+            for (int k = 0; k < 8; k++) M64((uint64_t)car + 0x250 + 8 * k) = rnd(6) ? 0 : (uint64_t)peds[rnd(2)];
+            M8((uint64_t)car + 0x294) = (uint8_t)rnd(9);
+            M32((uint64_t)car + 0x310) = rnd(14);
+            M32((uint64_t)car + 0x32c) = rnd(4);
+            M32((uint64_t)car + 0x3a8) = rnd(2) ? 5 : 0;
+            M8((uint64_t)car + 0x692) = (uint8_t)rnd(3);
+            M8((uint64_t)car + 0x795) = (uint8_t)rnd(3);
+            for (unsigned k = 0; k < sizeof reads / sizeof *reads; k++) call(c, reads[k], (uint64_t)car, 0, 0, 0);
+            uint64_t ped = rnd(3) ? (uint64_t)peds[rnd(2)] : 0;
+            call(c, 0x4f9104, (uint64_t)car, ped, 0, 0);
+            call(c, 0x4f9264, (uint64_t)car, ped, 0, 0);
+            call(c, 0x4f917c, (uint64_t)car, rnd(8), 0, 0);
+            call(c, 0x4f9280, (uint64_t)car, rnd(8), 0, 0);
+            call(c, 0x4f80d8, (uint64_t)car, 0, pick(-5.0f, 5.0f), pick(-5.0f, 5.0f));
+            unsigned part = rnd(8);
+            M64((uint64_t)car + 0x4c0 + 8 * part) = rnd(2);
+            call(c, 0x4c5a08, (uint64_t)car, part, 0, 0);
+            M64((uint64_t)car + 0x3b0 + 8 * part) = rnd(2);
+            call(c, 0x4d9960, (uint64_t)car, part, 0, 0);
+        }
+        rt_log("porttest: 4000 rounds of the vehicle ports done\n");
+    }
+    /* ped ports (recomp/engine/src/ped.rs) that need no weapon data */
+    {
+        static uint8_t ped[0xe00], mates[3][0x700], stats[0x40];
+        static const uint64_t plain[] = {0x41a628, 0x41b178, 0x41b1ac, 0x41b3f0, 0x41b6a4, 0x41c24c, 0x41de58, 0x41e4e8,
+                                         0x42b25c, 0x42b27c, 0x42cbe0, 0x42cc00, 0x434ab0, 0x457248, 0x41b1bc, 0x41b370,
+                                         0x42a020, 0x433dd0, 0x435f34, 0x434700};
+        uint32_t now = M32(M64(G_BASE + 0x7f9208));
+        for (int i = 0; i < 6000; i++) {
+            for (unsigned k = 0; k < sizeof ped; k++) ped[k] = (uint8_t)rnd(256);
+            for (int k = 0x20; k < 0x50; k += 4) MF32((uint64_t)ped + k) = pick(-1.5f, 1.5f);
+            M32((uint64_t)ped + 0x270) = rnd(0x3a);
+            M32((uint64_t)ped + 0x274) = rnd(4) ? rnd(0x3a) : M32((uint64_t)ped + 0x270);
+            M32((uint64_t)ped + 0x370) = rnd(0x40);
+            M32((uint64_t)ped + 0x3dc) = rnd(3) ? rnd(0x48) : rnd(2) ? 0x32 : 5;
+            M32((uint64_t)ped + 0x3e0) = rnd(2) ? 0 : rnd(8);
+            M32((uint64_t)ped + 0x3e4) = rnd(6);
+            M32((uint64_t)ped + 0x3ec) = rnd(6);
+            M64((uint64_t)ped + 0x1c0) &= rnd(2) ? ~0ull : ~0x1000001880ull;
+            MF32((uint64_t)ped + 0x5a0) = pick(-10.0f, 100.0f);
+            M8((uint64_t)ped + 0x618) = (uint8_t)rnd(2);
+            M8((uint64_t)ped + 0x1d8) = (uint8_t)rnd(4);
+            M64((uint64_t)ped + 0x630) = rnd(2);
+            M32((uint64_t)ped + 0x650) = rnd(2) ? 0 : rnd(20);
+            M64((uint64_t)ped + 0x658) = (uint64_t)stats;
+            M64((uint64_t)ped + 0x280) = rnd(2);
+            M32((uint64_t)ped + 0x818) = now + rnd(3) - 1;
+            M32((uint64_t)ped + 0x82c) = now + rnd(3) - 1;
+            M16((uint64_t)ped + 0x898) = (uint16_t)rnd(4);
+            for (int k = 0; k < 3; k++) {
+                M32((uint64_t)mates[k] + 0x650) = rnd(2) ? M32((uint64_t)ped + 0x650) : 99;
+                M32((uint64_t)mates[k] + 0x270) = rnd(2) ? 0x11 : 3;
+                M64((uint64_t)mates[k] + 0x280) = rnd(2);
+                M64((uint64_t)ped + 0x848 + 8 * k) = (uint64_t)mates[k];
+            }
+            M64((uint64_t)ped + 0x7d0) = rnd(4) ? (uint64_t)mates[0] : 0;
+            for (int k = 0x40; k < 0x4c; k += 4) MF32((uint64_t)mates[0] + k) = MF32((uint64_t)ped + k) + pick(-1.5f, 1.5f);
+            for (unsigned k = 0; k < sizeof plain / sizeof *plain; k++) call(c, plain[k], (uint64_t)ped, 0, 0, 0);
+            call(c, 0x422058, (uint64_t)ped, rnd(5000), 0, 0);
+            call(c, 0x435f04, (uint64_t)ped, rnd(3) ? rnd(5000) : 0, 0, 0);
+            call(c, 0x435fbc, (uint64_t)ped, rnd(0x40), 0, 0);
+            call(c, 0x448b80, (uint64_t)ped, (uint64_t)mates[1], 0, 0);
+        }
+        rt_log("porttest: 6000 rounds of the ped ports done\n");
+    }
 }

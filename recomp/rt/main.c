@@ -44,6 +44,8 @@ static void find_layout(void) {
         _mkdir(user_dir);
         snprintf(user_dir, sizeof user_dir, "%s/Rockstar Games/GTA Liberty City Stories", docs);
         _mkdir(user_dir);
+        const char *other = getenv("LCS_USER_DIR"); /* tests: a copy of the saves and settings, so runs cannot touch the real ones */
+        if (other && *other) { snprintf(user_dir, sizeof user_dir, "%s", other); _mkdir(user_dir); }
     } else {
         char *q = strrchr(root, '\\'); /* build/lcs.exe -> project tree */
         if (q) *q = 0;

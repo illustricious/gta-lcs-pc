@@ -175,7 +175,7 @@ def main():
            '#include "rt.h"', '#include <stdio.h>', 'extern int rt_gl_trace;', 'int rt_gl_dx;',
            '/* host scene framebuffer: the engine framebuffer 0 is redirected here (see rt/present.c) */',
            'unsigned rt_gl_default_fb;',
-           'void rt_gl_shader_source(int, int, uintptr_t, uintptr_t); void rt_gl_link_program(int); void rt_gl_use_program(int);', '']
+           'void rt_gl_shader_source(int, int, uintptr_t, uintptr_t); void rt_gl_link_program(int); void rt_gl_use_program(int); void rt_gl_line_width(float);', '']
     names = []
     for line in SIGS.strip().split('\n'):
         parts = line.split()
@@ -202,6 +202,8 @@ def main():
         pre = 'if (!rt_gl_fn[%d]) rt_missing(c, "%s"); if (rt_gl_trace) rt_gl_log(c, "%s"); ' % (idx, name, name)
         if name == 'glShaderSource':  # fragment shaders get the dissolve test (rt/dissolve.c)
             body = 'rt_gl_shader_source((int32_t)c->x[0], (int32_t)c->x[1], (uintptr_t)c->x[2], (uintptr_t)c->x[3]);'
+        elif name == 'glLineWidth':  # also carries queued dissolve changes (rt/dissolve.c)
+            body = 'rt_gl_line_width(c->v[0].f[0]);'
         elif name == 'glLinkProgram':
             body = 'rt_gl_link_program((int32_t)c->x[0]);'
         elif name == 'glUseProgram':

@@ -93,6 +93,54 @@ Set `LCS_RS_VERIFY=1` to check the ports.
 | `CCamera::SetParametersForScriptInterpolation` | 0x32e220 | ✓ |
 | `CCamera::SetZoomValueFollowPedScript` | 0x32e310 | ✓ |
 
+### Matrix, vector and angle maths (`math.rs`)
+
+| Function | Address | Verified |
+| --- | --- | --- |
+| `CMatrix::operator*=` | 0x322130 | ✓ |
+| `CMatrix::UpdateRSL` | 0x33135c | ✓ |
+| `CMatrix::operator=` | 0x34a1d0 | port test only |
+| `Invert(CMatrix, CMatrix&)` | 0x351de8 | port test only |
+| `CMatrix::Rotate(float, float, float)` | 0x5079c8 | port test only |
+| `CrossProduct`, `Multiply3x3` (both orders), `CMatrix * CVector` | 0x3a5c10, 0x3a5c54, 0x3a5c98, 0x3a5d20 | ✓ |
+| `CVector::Normalise` | 0x4083c0 | ✓ |
+| `CGeneral::GetAngleBetweenPoints`, `LimitRadianAngle` | 0x33c88c, 0x33c914 | ✓ |
+| `CGeneral::LimitAngle`, `GetNodeHeadingFromVector`, `SolveQuadratic` | 0x33c8b8, 0x33c9c0, 0x33ca3c | port test only |
+
+"✓" was called in a scripted session (title, load, safehouse interior). "Port test only" was not reached there and was checked with random inputs (`LCS_PORT_TEST=1`). Both runs had 0 mismatches (8 Dec 2026). The street, driving and combat were not covered.
+
+### CPhysical and CEntity (`physics.rs`)
+
+| Function | Address | Verified |
+| --- | --- | --- |
+| `CPhysical::ApplyMoveForce(f, f, f)`, `ApplyTurnForce(f x6)`, `ApplyMoveSpeed`, `ApplyTurnSpeed` | 0x348500, 0x348568, 0x3487c4, 0x34de84 | ✓ |
+| `CEntity::GetIsTouching` (entity, sphere) | 0x3319b0, 0x331afc | ✓ |
+| `CEntity` reference list: `RegisterReference`, `CleanUpOldReference`, `ResolveReferences`, `PruneReferences` | 0x35dc00, 0x35dc58, 0x35dc9c, 0x35dd0c | ✓ |
+| `CPhysical::ApplyFriction`, `ApplyAirResistance`, `GetSpeed`, `GetHasCollidedWith`, friction and `CVector` forms of the forces | 0x348afc, 0x348b4c, 0x34a078, 0x34de44, 0x348c4c, 0x348c80, 0x34e374, 0x34e3d8, 0x350064 | port test only |
+| `CEntity::GetBoundCentre` | 0x3ed78c | not exercised |
+
+The scripted run for these reached a Portland street with traffic (`--teleport 1144 -600 16 0`): 37,891,951 verified calls, 0 mismatches (8 Dec 2026). Reference lists longer than 19 entries are not verified.
+
+### CVehicle, CAutomobile, CBike queries (`vehicle.rs`)
+
+29 functions: passengers and driver, upside down / on its side, entering and jumping out, siren and police models, door locks, roof, alarm and horn timers, nearest tyre, appearance, height above road, sphere against the vehicle box.
+
+- Called in a scripted street session: `GetVehicleAppearance` (0x4f71a0), `IsPassenger(int)` (0x4f917c), `IsDriver(int)` (0x4f9280), `IsUpsideDown` (0x4f9468), `ProcessCarAlarm` (0x4f97c0).
+- Port test only (random inputs): the other 21, except the three below.
+- Not exercised: `GetHeightAboveRoad` (0x4e7178), `IsSphereTouchingVehicle` (0x4f9820), `IsVehicleNormal` (0x4f9ad4).
+
+0 mismatches in both runs, over 55 million verified calls each (8 Dec 2026).
+
+### CPed queries and small state changes (`ped.rs`)
+
+26 functions: in control, player, gang member, shootable, arrest, weapon slot, stored state and objective, look and objective timers, aim flag, follow path, lock-on reach, driving off.
+
+- Called in a scripted street session: 0x41b178, 0x41b1ac, 0x425314, 0x41de58, 0x42cbe0, 0x434ab0, 0x41b1bc, 0x433dd0.
+- Port test only (random inputs): 17 more.
+- Not exercised: `CanWeRunAndFireWithWeapon` (0x41cecc).
+
+0 mismatches in both runs, over 59 million verified calls each (8 Dec 2026).
+
 Functions that write through a pointer are verified with `verify::port_mem`; functions that write several object fields and globals (CTimeCycle) use `verify::port_regions`, whose scratch is a stack because verified ports call other verified ports. The memory is restored between the original and the port, and both the memory and the return register are compared.
 
 Ports call other guest functions through `guest::call`, which saves and restores the CPU. ARM64 `fmadd`/`fmsub` map to `guest::fma`, a single-rounding FMA identical to the `fmaf` used by the recompiled C. `fsqrt` maps to `guest::sqrt`.

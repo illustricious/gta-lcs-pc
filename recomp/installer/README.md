@@ -2,7 +2,7 @@
 
 `LCS-PC-Setup.exe` (about 3.5 MB) contains no game code and no game data. On the player's PC it does three things:
 
-1. **Imports the data** from the player's own Android copy with `lcs-data.exe`. The source is the phone over ADB, or APK files already on the PC.
+1. **Imports the data** from the player's own Android copy with `lcs-data.exe`. The source is the phone over ADB, APK files already on the PC, or one merged APK (`lcs-data --apk FILE`).
 2. **Downloads a free toolchain** on the wizard's download page. Each file is checked against a pinned SHA-256:
    - llvm-mingw 20261020 (ucrt, x86_64)
    - Python 3.11.9 embeddable

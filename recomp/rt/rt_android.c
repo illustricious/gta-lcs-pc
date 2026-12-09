@@ -350,7 +350,9 @@ static void init_jni(void) {
 
 /* ------------------------------------------------------------ assets */
 
-typedef struct Asset { FILE *f; int64_t size; } Asset;
+#include "mods.h"
+
+typedef struct Asset { FILE *f; int64_t size; struct Mods *mods; } Asset;
 
 IMP(AAssetManager_fromJava) { RET(0xA55E7); }
 IMP(AAssetManager_open) {
@@ -368,10 +370,12 @@ IMP(AAssetManager_open) {
     _fseeki64(f, 0, SEEK_END);
     a->size = _ftelli64(f);
     _fseeki64(f, 0, SEEK_SET);
+    a->mods = mods_open(f, path);
+    a->size = mods_length(a->mods, a->size);
     RET(a);
 }
 IMP(AAsset_close) { Asset *a = P(0); if (a) { fclose(a->f); free(a); } }
-IMP(AAsset_read) { Asset *a = P(0); RETI((int)fread(P(1), 1, A(2), a->f)); }
+IMP(AAsset_read) { Asset *a = P(0); RETI((int)mods_read(a->mods, a->f, P(1), A(2))); }
 IMP(AAsset_seek) {
     Asset *a = P(0);
     if (_fseeki64(a->f, (int64_t)A(1), I(2))) { RET(-1); return; }
