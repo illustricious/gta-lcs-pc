@@ -74,6 +74,8 @@ HOST_HOOKS = {'G': {0x370b30, 0x527bf4, 0x41e0cc, 0x48ca2c, 0x4106e8,
                     # CQuaternion (recomp/engine/src/quat.rs)
                     0x3a5584, 0x3a579c, 0x3a5a38, 0x3a59a0, 0x3a59e4, 0x3a5aec, 0x3a5b28, 0x3a5a28, 0x3a5b64, 0x3a5b74,
                     0x3a5b8c, 0x3a5ba0, 0x3a5bb4, 0x3a5a5c, 0x3a5a94, 0x3a5a78, 0x3a5bc4, 0x3a592c, 0x3a5668, 0x3a57c0,
+                    # CAnimBlendNode key frames and pose (recomp/engine/src/anim2.rs)
+                    0x2e7d00, 0x2e7fa8, 0x2e7bc0, 0x2e8534, 0x2e81ac, 0x2e8428, 0x2e7760,
                     0x331460, 0x463948, 0x46585c,  # ped and car fade-in (recomp/engine/src/fade.rs)
                     0x328188,  # CCamera::Process: car and ped generation distance x draw distance (recomp/engine/src/camera.rs)
                     0x543b7c,  # Touchscreen::Render: on-screen controls hidden (rt/tweaks.c)

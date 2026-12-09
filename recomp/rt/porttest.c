@@ -59,6 +59,15 @@ static void callx(CPU *c, uint64_t entry, uint64_t x0, uint64_t x1, uint64_t x2,
     *c = keep;
 }
 
+static uint16_t half_of(float f) {
+    uint32_t w;
+    memcpy(&w, &f, 4);
+    uint32_t e = (w >> 23) & 0xff, sign = (w >> 16) & 0x8000;
+    if (e < 0x71) return (uint16_t)sign;
+    if (e >= 0x8f) return (uint16_t)(sign | 0x7c00);
+    return (uint16_t)(sign | ((e - 112) << 10) | ((w & 0x7fffff) >> 13));
+}
+
 void port_test(CPU *c) {
     static int done;
     if (done) return;
@@ -505,5 +514,53 @@ void port_test(CPU *c) {
             callx(c, 0x3a57c0, O, A, B, 0, 0, 0, t);
         }
         rt_log("porttest: 6000 rounds of the quaternion ports done\n");
+    }
+    /* CAnimBlendNode key frame and pose ports (recomp/engine/src/anim2.rs) on random sequences */
+    {
+        static uint8_t frames[10 * 0x10 + 0x20], seq[0x20], node[0x40], assoc[0x40], va[8], vb[8], vout[8];
+        static float tout[4], qout[4];
+        for (int i = 0; i < 6000; i++) {
+            int translation = rnd(2), rotation = rnd(4) != 0, count = rnd(8) == 0 ? rnd(2) : 1 + rnd(8);
+            unsigned stride = translation ? 0x10 : 0xa;
+            memset(frames, 0, sizeof frames);
+            for (int k = 0; k < count + 1; k++) {
+                uint8_t *f = frames + k * stride;
+                for (int j = 0; j < 4; j++) M16((uint64_t)f + 2 * j) = half_of(pick(-1.0f, 1.0f));
+                M16((uint64_t)f + 8) = half_of(frnd(0.02f, 0.4f));
+                if (translation) for (int j = 0; j < 3; j++) M16((uint64_t)f + 0xa + 2 * j) = half_of(pick(-3.0f, 3.0f));
+            }
+            M16((uint64_t)seq) = (uint16_t)(rotation | (translation << 1));
+            M16((uint64_t)seq + 2) = (uint16_t)count;
+            M64((uint64_t)seq + 8) = rnd(30) ? (uint64_t)frames : 0;
+            if (M64((uint64_t)seq + 8) == 0) M16((uint64_t)seq + 2) = (uint16_t)rnd(2);
+            M64((uint64_t)node + 8) = (uint64_t)stride * (count ? rnd(count) : 0);
+            M64((uint64_t)node + 0x10) = (uint64_t)stride * (count ? rnd(count) : 0);
+            MF32((uint64_t)node + 0x18) = rnd(4) ? pick(-0.1f, 0.3f) : 0.0f;
+            M64((uint64_t)node + 0x20) = (uint64_t)seq;
+            M64((uint64_t)node + 0x28) = (uint64_t)assoc;
+            M16((uint64_t)assoc + 0x10) = (uint16_t)rnd(0x40);
+            MF32((uint64_t)assoc + 0x14) = pick(0.0f, 0.1f);
+            MF32((uint64_t)assoc + 0x18) = rnd(5) ? pick(0.0f, 1.0f) : pick(-0.5f, 0.0f);
+            uint64_t N = (uint64_t)node;
+            if (M64((uint64_t)seq + 8) != 0) {
+                callx(c, 0x2e7fa8, N, 0, 0, 0, 0, 0, 0);
+                callx(c, 0x2e8534, N, 0, 0, 0, 0, 0, pick(0.0f, 1.5f));
+                M64((uint64_t)node + 8) = (uint64_t)stride * (count ? rnd(count) : 0);
+                MF32((uint64_t)node + 0x18) = rnd(2) ? pick(-0.3f, 0.0f) : pick(0.0f, 0.3f);
+                callx(c, 0x2e7bc0, N, 0, 0, 0, 0, 0, 0);
+                M64((uint64_t)node + 8) = (uint64_t)stride * (count ? rnd(count) : 0);
+                M64((uint64_t)node + 0x10) = (uint64_t)stride * (count ? rnd(count) : 0);
+                MF32((uint64_t)node + 0x18) = pick(-0.1f, 0.3f);
+                callx(c, 0x2e81ac, N, (uint64_t)tout, 0, 0, 0, 0, pick(0.0f, 2.0f));
+                callx(c, 0x2e8428, N, (uint64_t)tout, 0, 0, 0, 0, pick(0.0f, 2.0f));
+                callx(c, 0x2e7760, N, (uint64_t)tout, (uint64_t)qout, 0, 0, 0, pick(0.0f, 2.0f));
+            }
+            for (int j = 0; j < 3; j++) {
+                M16((uint64_t)va + 2 * j) = half_of(pick(-8.0f, 8.0f));
+                M16((uint64_t)vb + 2 * j) = half_of(rnd(4) ? pick(-8.0f, 8.0f) : M16((uint64_t)va + 2 * j) ? pick(-1e-5f, 1e-5f) : 0.0f);
+            }
+            callx(c, 0x2e7d00, (uint64_t)va, (uint64_t)vb, 0, 0, 0, (uint64_t)vout, 0);
+        }
+        rt_log("porttest: 6000 rounds of the animation node ports done\n");
     }
 }

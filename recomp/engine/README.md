@@ -228,3 +228,13 @@ Build it with `--remap-path-prefix` for the repository folder and your home fold
   (14.0M port calls overall), 0 mismatches.
 - Known difference outside the game's range: given a NaN input, the sign of the NaN result can differ (x86 operand order); the
   random test skips NaN inputs and parallel quaternions (inf * 0).
+
+## CAnimBlendNode pose evaluation (9 Dec 2026, `anim2.rs`)
+- 7 ports: Update (translation, rotation and the move to the next key frame), NextKeyFrame, FindKeyFrame, CalcDeltas,
+  GetCurrentTranslation, GetEndTranslation and `operator-` of CompressedAnimVector (half-float subtraction, with the
+  game's own float to half conversion: flush below 2^-14, saturate to infinity, truncated mantissa).
+- Verified with 6000 random sequences (rotation only, translation, 0 to 8 frames, looped or not) and a scripted session
+  (15.3M port calls overall), 0 mismatches.
+- Pitfalls: ARM `b.hi` after `fcmp x, #0.0` also takes NaN (`hi()` in the file); and the test helper `pick()` returns 0
+  one time in twelve, so a duration drawn with it made FindKeyFrame loop forever in the original as well (use `frnd`).
+- Still recompiled C: the per-bone callbacks (NodeUpdateCallBack*) that apply these results to the skeleton.

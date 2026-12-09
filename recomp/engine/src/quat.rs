@@ -89,7 +89,7 @@ unsafe fn sin(c: *mut Cpu, v: f32) -> f32 {
 }
 
 /// CQuaternion::Slerp(a, b, omega, 1 / sin(omega), t): the weights are sin((1 - t) * omega) and sin(t * omega) over sin(omega).
-unsafe fn slerp_with(c: *mut Cpu, out: u64, a: u64, b: u64, omega: f32, scale: f32, t: f32) {
+pub(crate) unsafe fn slerp_with(c: *mut Cpu, out: u64, a: u64, b: u64, omega: f32, scale: f32, t: f32) {
     if omega == 0.0 {
         put(out, 0, q(b, 0));
         put(out, 1, q(b, 1));
@@ -111,6 +111,13 @@ unsafe fn slerp_with(c: *mut Cpu, out: u64, a: u64, b: u64, omega: f32, scale: f
     put(out, 1, fma(wa, q(a, 1), wb * q(b, 1)));
     put(out, 2, fma(wa, q(a, 2), wb * q(b, 2)));
     put(out, 3, fma(wa, q(a, 3), wb * q(b, 3)));
+}
+
+/// CQuaternion InitSlerp: the angle between two quaternions and 1 / sin(angle).
+pub(crate) unsafe fn init_slerp(c: *mut Cpu, a: u64, b: u64) -> (f32, f32) {
+    let cos = clamped_dot(a, b);
+    let angle = call_f(c, ACOSF, &[], &[fmax(cos, -1.0)]).1;
+    (angle, 1.0 / sqrt(fma(-cos, cos, 1.0)))
 }
 
 unsafe fn clamped_dot(a: u64, b: u64) -> f32 {
@@ -239,7 +246,7 @@ unsafe fn lanes(dst: u64, a: u64, b: u64, f: impl Fn(f32, f32) -> f32) {
         put(dst, i, f(q(a, i), q(b, i)));
     }
 }
-unsafe fn scale(dst: u64, a: u64, s: f32) {
+pub(crate) unsafe fn scale(dst: u64, a: u64, s: f32) {
     let (x, y, z, w) = (q(a, 0), q(a, 1), q(a, 2), q(a, 3));
     put(dst, 0, x * s);
     put(dst, 1, y * s);

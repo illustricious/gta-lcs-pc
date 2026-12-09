@@ -6,3 +6,4 @@ __pycache__/
 /recomp/res/lcs.ico
 # personal settings
 /lcs.ini
+/recomp/engine/target/

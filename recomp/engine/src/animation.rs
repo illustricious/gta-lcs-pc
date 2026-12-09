@@ -1,5 +1,6 @@
 //! Animation playback bookkeeping (CAnimBlendAssociation, CAnimBlendNode), rewritten from libGame.so 2.4.379.
-//! Behaviour is unchanged; pose evaluation (CAnimBlendNode::Update, key frame interpolation) is still recompiled C.
+//! Behaviour is unchanged. Key frame search and pose evaluation of a node are in anim2.rs; the per-bone ForAllNodes callbacks
+//! (NodeUpdateCallBack*) are still recompiled C.
 //!
 //! CAnimBlendAssociation: +0x10 u16 flags (1 playing, 2 looped, 4 delete when faded out, 8 fade out at the end,
 //! 0x20 speed from the caller), +0x14 f32 time step, +0x18 blend amount, +0x20 i32 node count, +0x28 nodes (0x30
@@ -261,7 +262,7 @@ pub unsafe extern "C" fn G_2e762c(c: *mut Cpu) {
 
 /// Half-float frame duration of a packed key frame.
 #[inline]
-fn frame_time(h: u16) -> f32 {
+pub(crate) fn frame_time(h: u16) -> f32 {
     let w = h as u32;
     let shifted = w << 16;
     let mut bits = shifted & 0x8000_0000;
