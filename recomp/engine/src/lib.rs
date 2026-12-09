@@ -31,6 +31,7 @@ mod ped; // after vehicle: uses its query! macro
 mod player; // CPlayerPed and CWeapon, uses query!
 mod path; // CPathFind, uses query! and change_at!
 mod pedx; // more CPed functions, uses change_at!
+mod quat; // CQuaternion
 mod world; // CWorld
 pub mod verify;
 mod wheel;

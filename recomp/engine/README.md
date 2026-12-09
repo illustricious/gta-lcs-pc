@@ -219,3 +219,12 @@ Build it with `--remap-path-prefix` for the repository folder and your home fold
 - Verified with 6000 random rounds (fake object and stats pools swapped in through their global pointer) and a scripted
   session (11.1M port calls overall), 0 mismatches.
 - The remaining small CPed functions all call other game functions (animation, PLT helpers); porting them needs those first.
+
+## CQuaternion (9 Dec 2026, `quat.rs`)
+- 20 ports: Multiply, Add/Subtract and their operators, Scale/`*=`/`/=`, Invert, Normalise, GetLengthSquared, DotProduct, InitSlerp
+  and both Slerp variants (they call the guest `sinf` / `acosf` through `call_f`). Fused multiply-adds follow the original
+  instruction by instruction (`fnmsub` is `a*b - c`), and reads and writes keep their order so aliased results match.
+- Verified with 6000 random rounds including aliased results, zero and negative-zero components, and a scripted session
+  (14.0M port calls overall), 0 mismatches.
+- Known difference outside the game's range: given a NaN input, the sign of the NaN result can differ (x86 operand order); the
+  random test skips NaN inputs and parallel quaternions (inf * 0).

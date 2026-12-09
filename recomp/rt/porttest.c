@@ -458,4 +458,52 @@ void port_test(CPU *c) {
         M64(objvar) = keepObjs;
         rt_log("porttest: 6000 rounds of the more-ped ports done\n");
     }
+    /* CQuaternion ports (recomp/engine/src/quat.rs) on random quaternions, including aliased operands and degenerate ones */
+    {
+        static float qa[4], qb[4], qo[4], qr[4], om, sc;
+        static float special[] = {0.0f, 1.0f, -1.0f, 0.5f, 1e-30f, 1e-20f, -0.0f};
+        for (int i = 0; i < 6000; i++) {
+            for (int k = 0; k < 4; k++) {
+                qa[k] = rnd(6) ? pick(-1.0f, 1.0f) : special[rnd(7)];
+                qb[k] = rnd(6) ? pick(-1.0f, 1.0f) : special[rnd(7)];
+                qo[k] = pick(-1.0f, 1.0f);
+            }
+            if (rnd(4) == 0) memcpy(qb, qa, sizeof qa);
+            if (rnd(8) == 0) for (int k = 0; k < 4; k++) qb[k] = -qa[k];
+            uint64_t A = (uint64_t)qa, B = (uint64_t)qb, O = (uint64_t)qo, R = (uint64_t)qr;
+            callx(c, 0x3a5584, O, A, B, 0, 0, 0, 0);
+            callx(c, 0x3a5584, A, A, B, 0, 0, 0, 0); /* result aliases an operand */
+            for (int k = 0; k < 4; k++) qa[k] = pick(-1.0f, 1.0f);
+            callx(c, 0x3a579c, O, B, 0, 0, 0, 0, 0);
+            callx(c, 0x3a5a38, O, A, 0, 0, 0, 0, 0);
+            callx(c, 0x3a59a0, O, A, B, 0, 0, 0, 0);
+            callx(c, 0x3a59e4, O, A, B, 0, 0, 0, 0);
+            callx(c, 0x3a5aec, O, A, 0, 0, 0, 0, 0);
+            callx(c, 0x3a5b28, O, B, 0, 0, 0, 0, 0);
+            callx(c, 0x3a5a28, O, 0, 0, 0, 0, 0, pick(-3.0f, 3.0f));
+            callx(c, 0x3a5b64, O, 0, 0, 0, 0, 0, pick(-3.0f, 3.0f));
+            callx(c, 0x3a5b74, O, 0, 0, 0, 0, 0, pick(0.5f, 3.0f));
+            callx(c, 0x3a5b8c, A, B, 0, 0, 0, R, 0);
+            callx(c, 0x3a5ba0, A, B, 0, 0, 0, R, 0);
+            callx(c, 0x3a5bb4, A, 0, 0, 0, 0, R, pick(-3.0f, 3.0f));
+            callx(c, 0x3a5a5c, O, 0, 0, 0, 0, 0, 0);
+            if (qo[0] == qo[0] && qo[1] == qo[1] && qo[2] == qo[2] && qo[3] == qo[3]) /* NaN inputs: the sign of the result differs */
+            callx(c, 0x3a5a94, O, 0, 0, 0, 0, 0, 0);
+            callx(c, 0x3a5a78, A, 0, 0, 0, 0, 0, 0);
+            callx(c, 0x3a5bc4, A, B, 0, 0, 0, 0, 0);
+            float d = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3];
+            if (d > 0.99999f || d < -0.99999f) continue; /* parallel quaternions give inf * 0 = NaN, whose sign depends on operand order */
+            callx(c, 0x3a592c, A, B, (uint64_t)&om, (uint64_t)&sc, 0, 0, 0);
+            float t = rnd(6) ? pick(0.0f, 1.0f) : rnd(2) ? 0.0f : 1.0f;
+            {
+                CPU keep = *c;
+                c->v[1].f[0] = rnd(2) ? sc : pick(0.0f, 4.0f);
+                c->v[2].f[0] = t;
+                callx(c, 0x3a5668, O, A, B, 0, 0, 0, om);
+                *c = keep;
+            }
+            callx(c, 0x3a57c0, O, A, B, 0, 0, 0, t);
+        }
+        rt_log("porttest: 6000 rounds of the quaternion ports done\n");
+    }
 }
