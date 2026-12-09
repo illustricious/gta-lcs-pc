@@ -184,7 +184,11 @@ def link(objs, relink):
     r = subprocess.run([sys.executable, str(ROOT / 'recomp' / 'tools' / 'make_icon.py'), str(ICON_RES), str(icon)])
     rc = OUT / 'res' / 'lcs.rc'
     if r.returncode == 0 and icon.exists():
-        rc.write_text('1 ICON "lcs.ico"\n')
+        # icon, and the name Windows shows in Explorer, Task Manager and the taskbar
+        rc.write_text('1 ICON "lcs.ico"\n1 VERSIONINFO\nFILEVERSION 0,2,1,0\nPRODUCTVERSION 0,2,1,0\nBEGIN\n BLOCK "StringFileInfo"\n BEGIN\n  BLOCK "040904B0"\n  BEGIN\n'
+                      '   VALUE "FileDescription", "GTA Liberty City Stories PC"\n   VALUE "ProductName", "GTA Liberty City Stories PC"\n'
+                      '   VALUE "FileVersion", "0.2.1"\n   VALUE "ProductVersion", "0.2.1"\n   VALUE "OriginalFilename", "lcs.exe"\n'
+                      '  END\n END\n BLOCK "VarFileInfo"\n BEGIN\n  VALUE "Translation", 0x0409, 0x04B0\n END\nEND\n')
     if rc.exists() and mingw():
         resobj = OUT / 'lcs.res.o'
         run([str(LLVM / 'llvm-windres.exe'), '-O', 'coff', '-o', str(resobj), str(rc)], cwd=str(rc.parent))
