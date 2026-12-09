@@ -203,3 +203,11 @@ Build it with `--remap-path-prefix` for the repository folder and your home fold
   the original and the port on two copies of random pools (300 rounds, 0 differences); a scripted session had 0 mismatches
   over 10.7M port calls.
 - Not ported: the CWorld functions that call into collision or the entity vtables (FindGroundZ*, Add, Remove, ...).
+
+## CPathFind (9 Dec 2026, `path.rs`)
+- 6 ports: TestForPedTrafficLight, TestCrossesRoad (link table lookups), TakeWidthIntoAccountForCoors / ForWandering
+  (lane offset from the road width), GetNodesToCheck (the 100 x 100 grid of 40-unit cells around a point) and
+  RemoveBadStartNode. Behaviour unchanged.
+- Verified with 6000 random rounds of nodes and link tables (`LCS_PORT_TEST=1`) and a scripted session (11.2M port calls
+  overall), 0 mismatches.
+- Pitfall found on the way: `0x42200000` is 40.0, not 10.0. Check float literals with `struct.unpack` before porting.

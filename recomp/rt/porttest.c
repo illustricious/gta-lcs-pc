@@ -46,6 +46,19 @@ static void call(CPU *c, uint64_t entry, uint64_t x0, uint64_t x1, float s0, flo
     *c = keep;
 }
 
+static void callx(CPU *c, uint64_t entry, uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3, uint64_t x4, uint64_t x8, float s0) {
+    CPU keep = *c;
+    c->x[0] = x0;
+    c->x[1] = x1;
+    c->x[2] = x2;
+    c->x[3] = x3;
+    c->x[4] = x4;
+    c->x[8] = x8;
+    c->v[0].f[0] = s0;
+    rt_call(c, G_BASE + entry);
+    *c = keep;
+}
+
 void port_test(CPU *c) {
     static int done;
     if (done) return;
@@ -339,5 +352,46 @@ void port_test(CPU *c) {
         M64(var) = keepPool;
         M64(secvar) = keepSec;
         rt_log("porttest: CWorld sweeps, %d differing runs of 300\n", bad);
+    }
+    /* CPathFind ports (recomp/engine/src/path.rs) on random nodes and link tables */
+    {
+        static uint8_t nodes[40][0x14], this_[0x40], pos[16], out[16], fx[8];
+        static uint16_t links[256];
+        static uint64_t list[16];
+        static int16_t count;
+        for (int i = 0; i < 6000; i++) {
+            for (unsigned k = 0; k < sizeof nodes; k++) ((uint8_t *)nodes)[k] = (uint8_t)rnd(256);
+            for (int k = 0; k < 256; k++) links[k] = (uint16_t)(rnd(5) ? (rnd(0x10) | (rnd(4) << 14)) : rnd(65536));
+            for (int k = 0; k < 40; k++) {
+                M16((uint64_t)nodes[k] + 0x10) = (uint16_t)((M16((uint64_t)nodes[k] + 0x10) & ~0xfu) | rnd(6));
+                M16((uint64_t)nodes[k] + 0xc) = (uint16_t)(rnd(5) ? rnd(200) : rnd(65536));
+                M8((uint64_t)nodes[k] + 0xe) = (uint8_t)rnd(40);
+            }
+            M64((uint64_t)this_) = (uint64_t)nodes;
+            M64((uint64_t)this_ + 0x10) = (uint64_t)links;
+            uint64_t a = (uint64_t)nodes[rnd(40)];
+            uint64_t b = rnd(6) ? (uint64_t)nodes[rnd(40)] : (uint64_t)nodes[rnd(40)] + 1;
+            callx(c, 0x3d1d08, (uint64_t)this_, a, b, 0, 0, 0, 0);
+            callx(c, 0x3d1ea8, (uint64_t)this_, a, b, 0, 0, 0, 0);
+            MF32((uint64_t)fx) = pick(-50.0f, 50.0f);
+            MF32((uint64_t)fx + 4) = pick(-50.0f, 50.0f);
+            callx(c, 0x3d2158, a, b, rnd(65536), (uint64_t)fx, (uint64_t)fx + 4, 0, 0);
+            callx(c, 0x3d20d4, a, rnd(65536) | (rnd(2) ? rnd(65536) << 16 : 0), 0, 0, 0, (uint64_t)out, 0);
+            MF32((uint64_t)pos) = pick(-600.0f, 600.0f);
+            MF32((uint64_t)pos + 4) = pick(-600.0f, 600.0f);
+            callx(c, 0x3cf754, 0, (uint64_t)pos, 0, (uint64_t)out, 0, 0, pick(0.0f, 150.0f));
+            for (int k = 0; k < 16; k++) list[k] = (uint64_t)nodes[rnd(40)];
+            for (int k = 0; k < 2; k++) {
+                M16((uint64_t)nodes[k] + 4) = (uint16_t)(rnd(2) ? rnd(8000) : rnd(65536));
+                M16((uint64_t)nodes[k] + 6) = (uint16_t)(rnd(2) ? rnd(8000) : rnd(65536));
+            }
+            MF32((uint64_t)pos) = pick(-1000.0f, 1000.0f);
+            MF32((uint64_t)pos + 4) = pick(-1000.0f, 1000.0f);
+            count = (int16_t)(rnd(8) - 1);
+            list[0] = (uint64_t)nodes[0];
+            list[1] = (uint64_t)nodes[1];
+            callx(c, 0x3ce4d0, 0, (uint64_t)pos, (uint64_t)list, (uint64_t)&count, 0, 0, 0);
+        }
+        rt_log("porttest: 6000 rounds of the path ports done\n");
     }
 }
