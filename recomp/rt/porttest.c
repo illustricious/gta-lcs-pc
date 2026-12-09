@@ -403,6 +403,104 @@ void port_test(CPU *c) {
         }
         rt_log("porttest: 6000 rounds of the path ports done\n");
     }
+    /* cWorldGeom::SetLodDistance / IsVisible (recomp/engine/src/worldgeom.rs) on a fake geometry map and model table */
+    {
+        static uint8_t geom[0x48000], mis[6][0x100], models[8][0x30], nodes[8][0x30], inst[0x40];
+        static uint64_t table[6];
+        uint64_t countVar = M64(G_BASE + 0x7f8fa0), tableVar = M64(G_BASE + 0x7f8fb0);
+        uint32_t keepCount = M32(countVar);
+        uint64_t keepTable = M64(tableVar);
+        M32(countVar) = 6;
+        M64(tableVar) = (uint64_t)table;
+        for (int i = 0; i < 6000; i++) {
+            memset(geom, 0, 64);
+            for (int k = 0; k < 6; k++) {
+                memset(mis[k], 0, 0x100);
+                for (int d = 0; d < 3; d++) MF32((uint64_t)mis[k] + 0x48 + d * 4) = pick(0.0f, 600.0f);
+                MF32((uint64_t)mis[k] + 0x50) = pick(0.0f, 300.0f);
+                M8((uint64_t)mis[k] + 0x54) = (uint8_t)(1 + rnd(3));
+                M16((uint64_t)mis[k] + 0x56) = (uint16_t)((rnd(2) ? 0x10 : 0) | rnd(4) | (rnd(2) ? 8 : 0));
+                M64((uint64_t)mis[k] + 0x58) = 0; /* no related model: the original only queries it */
+                table[k] = (uint64_t)mis[k];
+            }
+            /* a tree of three nodes: keys 10 < 20 < 30 */
+            for (int k = 0; k < 3; k++) {
+                memset(nodes[k], 0, 0x30);
+                memset(models[k], 0, 0x30);
+                M32((uint64_t)nodes[k] + 0x20) = 10u * (unsigned)(k + 1);
+                M64((uint64_t)nodes[k] + 0x28) = (uint64_t)models[k];
+                M32((uint64_t)models[k] + 0x20) = (uint32_t)rnd(6);
+            }
+            M64((uint64_t)nodes[1]) = (uint64_t)nodes[0];
+            M64((uint64_t)nodes[1] + 8) = (uint64_t)nodes[2];
+            M64((uint64_t)geom + 0x47e60) = (uint64_t)nodes[1];
+            memset(inst, 0, sizeof inst);
+            M32((uint64_t)inst + 0x18) = rnd(4);
+            M16((uint64_t)inst + 0x32) = (uint16_t)(10 * (1 + rnd(3)));
+            float scale = pick(0.1f, 3.0f);
+            call(c, 0x3891fc, (uint64_t)geom, (uint64_t)inst, scale, 0);
+            call(c, 0x38b9b8, (uint64_t)geom, (uint64_t)inst, pick(0.0f, 700.0f), scale);
+        }
+        M32(countVar) = keepCount;
+        M64(tableVar) = keepTable;
+        rt_log("porttest: 6000 rounds of the cWorldGeom ports done\n");
+    }
+    /* small vehicle, handling and animation manager ports (recomp/engine/src/vehx.rs, animmgr.rs) */
+    {
+        static uint8_t handling[0xb0], veh[0x900], mgr[0x100], blocks[8 * 0x28], anims[8 * 0x20], group[0x60], list[4][0x60], nodes[4 * 0x30], assoc[0x80];
+        static uint64_t mgrPtr;
+        uint64_t mgrVar = M64(G_BASE + 0x7f8fc0), taxiVar = M64(G_BASE + 0x7fcac0);
+        uint64_t keepMgr = M64(mgrVar);
+        uint8_t keepTaxi = M8(taxiVar);
+        mgrPtr = (uint64_t)mgr;
+        M64(mgrVar) = mgrPtr;
+        for (int i = 0; i < 6000; i++) {
+            for (unsigned k = 0; k < sizeof handling; k += 4) MF32((uint64_t)handling + k) = pick(0.0f, 4000.0f);
+            M8((uint64_t)handling + 0x7c) = (uint8_t)(rnd(2) ? 0x34 : rnd(256));
+            call(c, 0x4ec450, 0, (uint64_t)handling, 0, 0);
+            call(c, 0x4ec7bc, (uint64_t)veh, rnd(2) ? 0x4b + rnd(8) : rnd(256), 0, 0);
+            call(c, 0x4ec7e0, (uint64_t)veh, rnd(2) ? 0x48 + rnd(5) : rnd(256), 0, 0);
+            for (unsigned k = 0; k < sizeof veh; k++) veh[k] = (uint8_t)rnd(256);
+            call(c, 0x4cf0b4, (uint64_t)veh, 0, 0, 0);
+            call(c, 0x4defa4, (uint64_t)veh, 0, 0, 0);
+            call(c, 0x4e2f30, (uint64_t)veh, 0, 0, 0);
+            callx(c, 0x4d85a0, (uint64_t)veh, rnd(3000), rnd(3), 0, 0, 0, 0);
+            call(c, 0x4d75f8, (uint64_t)veh, rnd(256), 0, 0);
+            M8(taxiVar) = (uint8_t)rnd(2);
+            call(c, 0x4d761c, rnd(256), 0, 0, 0);
+            /* animation manager: 8 blocks and animations */
+            memset(mgr, 0, sizeof mgr);
+            M64((uint64_t)mgr + 8) = (uint64_t)blocks;
+            M64((uint64_t)mgr + 0x18) = (uint64_t)anims;
+            for (unsigned k = 0; k < sizeof blocks; k++) blocks[k] = (uint8_t)rnd(256);
+            for (unsigned k = 0; k < sizeof anims; k++) anims[k] = (uint8_t)rnd(256);
+            unsigned b = rnd(8);
+            call(c, 0x2ebd0c, b, 0, 0, 0);
+            call(c, 0x2ebd78, rnd(8), 0, 0, 0);
+            call(c, 0x2ebda4, rnd(8), 0, 0, 0);
+            call(c, 0x2ebdc8, rnd(8), 0, 0, 0);
+            (void)b;
+            /* association callbacks and nodes */
+            for (unsigned k = 0; k < sizeof assoc; k++) assoc[k] = (uint8_t)rnd(256);
+            M64((uint64_t)assoc + 0x28) = (uint64_t)nodes;
+            callx(c, 0x2e6ec8, (uint64_t)assoc, rnd(4), 0, 0, 0, 0, 0);
+            callx(c, 0x2e6fa4, (uint64_t)assoc, rnd(1000), rnd(1000), 0, 0, 0, 0);
+            callx(c, 0x2e6fb4, (uint64_t)assoc, rnd(1000), rnd(1000), 0, 0, 0, 0);
+            /* a group whose playing list holds up to 4 entries with random states */
+            memset(group, 0, sizeof group);
+            int n = (int)rnd(5);
+            M64((uint64_t)group + 0x30) = n ? (uint64_t)list[0] : 0;
+            for (int k = 0; k < n; k++) {
+                memset(list[k], 0, 0x60);
+                M16((uint64_t)list[k] + 0x44) = (uint16_t)(rnd(3) ? 0 : rnd(65536));
+                M64((uint64_t)list[k]) = k + 1 < n ? (uint64_t)list[k + 1] : 0;
+            }
+            call(c, 0x2ebde8, (uint64_t)group, rnd(100), 0, 0);
+        }
+        M64(mgrVar) = keepMgr;
+        M8(taxiVar) = keepTaxi;
+        rt_log("porttest: 6000 rounds of the small vehicle and anim manager ports done\n");
+    }
     /* more CPed ports (recomp/engine/src/pedx.rs) on random peds, with fake object and stats pools */
     {
         static uint8_t ped[0xe00], veh[0x400], other[0x400], matrix[0x80], pos[16], mate[0x900], ent[0x400], objects[8 * 0x270], oflags[8];
@@ -609,6 +707,30 @@ void port_test(CPU *c) {
             }
             int skinned = rnd(2);
             for (int b = 0; b < BONES; b++) callx(c, skinned ? 0x2e9344 : 0x2e94e0, (uint64_t)bone[b], (uint64_t)ud, 0, 0, 0, 0, 0);
+            /* velocity extraction callbacks (recomp/engine/src/velocity.rs): a fake clump with a velocity vector */
+            {
+                static uint8_t fakeClump[0x40], velocity[0x20];
+                static const uint64_t entries[4] = {0x2e9a88, 0x2e97e4, 0x2ea0ac, 0x2e9dc8};
+                int v = (int)rnd(4);
+                uint64_t clumpVar = G_BASE + 0x847d20, keepClump = M64(clumpVar);
+                M64(clumpVar) = (uint64_t)fakeClump;
+                M64((uint64_t)fakeClump + 0x18) = (uint64_t)velocity;
+                for (unsigned k = 0; k < sizeof velocity; k++) velocity[k] = (uint8_t)rnd(256);
+                memset(ud, 0, sizeof ud);
+                M32((uint64_t)ud) = rnd(3) ? 1 : 0;
+                for (int sl = 0; sl < slots; sl++) {
+                    M16((uint64_t)as[sl] + 0x10) |= (uint16_t)(rnd(4) << 6);
+                    M64((uint64_t)ud + 8 + 8 * sl) = (uint64_t)nd[sl][0];
+                    for (int b = 0; b < BONES; b++) M64((uint64_t)nd[sl][b] + 0x20) = rnd(8) ? (uint64_t)sq[sl] : 0;
+                }
+                if ((v == 0 || v == 2) && rnd(10) == 0) M64((uint64_t)ud + 8) = 0; /* no associations at all */
+                for (int b = 0; b < BONES; b++) {
+                    M8((uint64_t)bone[b]) = (uint8_t)(rnd(8) & 6);
+                    for (unsigned k = 0; k < 0x60; k++) bframe[b][k] = (uint8_t)rnd(256);
+                    callx(c, entries[v], (uint64_t)bone[b], (uint64_t)ud, 0, 0, 0, 0, 0);
+                }
+                M64(clumpVar) = keepClump;
+            }
             /* UpdateKeyframes: original and port from the same saved node arrays */
             memset(ud, 0, sizeof ud);
             for (int s = 0; s < slots; s++) M64((uint64_t)ud + 8 + 8 * s) = (uint64_t)nd[s][0];

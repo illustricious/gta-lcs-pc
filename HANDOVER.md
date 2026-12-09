@@ -19,7 +19,7 @@ The game boots to gameplay and plays: title, legal screens, menu, new game, load
 | Input | SDL3 gamepad, keyboard and mouse camera. Bindings are editable in the menu. |
 | Menu | Host-drawn main/pause menu in `rt/frontend.c`. It uses the original fonts, sprites, sounds and actions, and shows the live map in the pause pane. |
 | Display | Windowed, borderless and exclusive modes; Alt+Enter / F11; resizable window. |
-| Rust engine ports | `recomp/engine` (no_std staticlib) replaces hooked functions. 245 of 12,760 named functions are ported (about 1.9%; game logic 222 of 4,588), shadow-verified. Count with `recomp/tools/rust_progress.py <libGame.so>`. See [recomp/engine/README.md](recomp/engine/README.md). |
+| Rust engine ports | `recomp/engine` (no_std staticlib) replaces hooked functions. 265 of 12,760 named functions are ported (about 2.1%; game logic 238 of 4,588), shadow-verified. Count with `recomp/tools/rust_progress.py <libGame.so>`. See [recomp/engine/README.md](recomp/engine/README.md). |
 | Distribution | `LCS-PC-Setup.exe` builds the game on the player's PC from their own APKs (see [recomp/installer/README.md](recomp/installer/README.md)). |
 
 ## Repository map

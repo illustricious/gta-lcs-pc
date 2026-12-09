@@ -35,13 +35,13 @@ pub extern "C" fn lcs_set_far_lod_scale(scale: f32) {
 }
 
 #[inline]
-unsafe fn lod_mult() -> f32 {
+pub(crate) unsafe fn lod_mult() -> f32 {
     rf32(r64(GOT_THE_CAMERA) + CAM_LOD_MULT)
 }
 
 /// lodDistance[i] * LODDistMultiplier, with the far scale for big buildings.
 #[inline]
-unsafe fn lod_distance(mi: u64, i: u64) -> f32 {
+pub(crate) unsafe fn lod_distance(mi: u64, i: u64) -> f32 {
     let d = rf32(mi + LOD_DIST + i * 4) * lod_mult();
     if !verify::enabled() && r16(mi + FLAGS) & FLAG_BIG_BUILDING != 0 {
         d * f32::from_bits(FAR_LOD_SCALE.load(Ordering::Relaxed))
@@ -52,7 +52,7 @@ unsafe fn lod_distance(mi: u64, i: u64) -> f32 {
 
 /// Index of the last LOD level: the related-element count when bit 3 is clear, else numElements - 1.
 #[inline]
-unsafe fn last_index(mi: u64) -> u64 {
+pub(crate) unsafe fn last_index(mi: u64) -> u64 {
     let flags = r16(mi + FLAGS);
     let related = (flags & 3) as u64;
     if related != 0 && flags & 8 == 0 {

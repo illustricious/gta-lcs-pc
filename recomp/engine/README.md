@@ -249,3 +249,39 @@ Build it with `--remap-path-prefix` for the repository folder and your home fold
   both callbacks over every region they write (update data, first node of each association, the bone's frame), a direct
   original-vs-port comparison for UpdateKeyframes (its nodes are too many for regions), and a scripted session (16.6M port
   calls overall), 0 mismatches. The bone flags 8 path is not covered by the random test (it needs a clump).
+
+## cWorldGeom::SetLodDistance / IsVisible (9 Dec 2026, `worldgeom.rs`)
+- 2 ports. They fill and test the visible range `[near, far)` of a sector model instance. Behaviour unchanged.
+- Finding: every caller is in the world builder (`cWorldGeom::Build`, `BuildCell`, `AddInstance`, `Save`, `Write`,
+  0x389054..0x38f948), a script command, not in the render path. At run time the city is drawn from baked sectors, so
+  these two cannot lengthen the draw distance; see `recomp/LOD_PLAN.md` (re-baking the sectors) for that. A far scale
+  tried here had no effect at run time and was removed.
+- Verified with 6000 random rounds over a fake model map and model table (`LCS_PORT_TEST=1`) and a scripted street session
+  (3.0M port calls overall), 0 mismatches. A model that is missing from the map falls back to the original (which
+  would crash on its own).
+
+## Small handling, vehicle and animation manager functions (9 Dec 2026, `vehx.rs`, `animmgr.rs`)
+- 17 ports found by filtering for leaf functions: `cHandlingDataMgr::ConvertDataToWorldUnits`, `GetFlyingPointer`,
+  `GetBoatPointer`, `CAutomobile` / `CBike` `ResetSuspension`, `CAutomobile::SetBusDoorTimer`, `SetTaxiLight`,
+  `SetAllTaxiLights`, `CBike::Fix`, `CAnimBlendAssociation::GetNode` / `SetDeleteCallback` / `SetFinishCallback`, and
+  `CAnimManager` `AddAnimBlockRef`, `RemoveAnimBlockRefWithoutDelete`, `GetNumRefsToAnimBlock`, `GetNumAnimations`,
+  `IsAnimPlaying`. Behaviour unchanged.
+- Verified with 6000 random rounds (fake animation manager, random handling and vehicle records) and a scripted street
+  session (3.0M port calls overall), 0 mismatches. Most of these are not reached in a short session, so the random run is
+  the real check.
+- Not done here: the velocity-extraction bone callbacks, which are in the next section.
+
+## Velocity extraction bone callbacks (9 Dec 2026, `velocity.rs`)
+- 4 ports: `NodeUpdateCallBackWithVelocityExtractionSkinned` (0x2e9a88), `...With3dVelocityExtractionSkinned` (0x2e97e4),
+  `...WithVelocityExtractionNonSkinned` (0x2ea0ac) and `...With3dVelocityExtractionNonSkinned` (0x2e9dc8). Behaviour unchanged.
+  They blend the pose like the plain callbacks in `anim3.rs`, and collect the root motion of the associations flagged 0x40
+  into the clump's velocity vector (`*(*CLUMP + 0x18)`). This completes the per-bone pose path: nothing in a skeleton
+  update is recompiled C any more except the callers.
+- Verified: shadow verification over the update data, the first node of each association, the bone frame and the velocity
+  vector. 3000 random skeleton updates now also call one velocity callback per round (a fake clump, associations with
+  flags 0x40 / 0x80, translation sequences, 2D and 3D, with and without associations), and a scripted street session
+  (4.1M port calls overall), 0 mismatches. To check the test can fail, two formulas were broken on purpose: 1761
+  mismatches, then restored.
+- Pitfalls: `fcsel` with `-0.0` (a flag that is clear adds `-0.0`, which changes nothing as the sums start at `+0.0`), and
+  the 2D skinned variant returns without writing anything when there is no association, while the non-skinned one still
+  writes a zero pose. The 3D variants dereference the first association without a null check, like the original.

@@ -12,8 +12,8 @@ use crate::mem::*;
 use crate::quat::{dot, lanes, normalise, to_matrix};
 use crate::verify::{self, Ret};
 
-const CLUMP: u64 = G + 0x847d20;
-const STOP_VECTOR: u64 = G + 0x235bc0;
+pub(crate) const CLUMP: u64 = G + 0x847d20;
+pub(crate) const STOP_VECTOR: u64 = G + 0x235bc0;
 // PLT entries of the velocity variants, so their hooks apply
 const VELOCITY_SKINNED: u64 = 0x7c9a70;
 const VELOCITY_3D_SKINNED: u64 = 0x7c9ab0;
@@ -35,7 +35,7 @@ unsafe fn velocity_route(c: &mut Cpu, node: u64, plain: u64, three_d: u64) -> bo
 }
 
 /// Sum of the blend amounts of the associations flagged 0x10 (the ones that fade the others out).
-unsafe fn priority_weight(ud: u64, first: u64) -> f32 {
+pub(crate) unsafe fn priority_weight(ud: u64, first: u64) -> f32 {
     let mut sum = 0.0f32;
     let (mut p, mut n) = (ud + 0x10, first);
     loop {
@@ -180,7 +180,7 @@ unsafe fn update_keyframes(c: *mut Cpu, bones: u64, ud: u64, count: u32) {
 }
 
 /// Regions a bone callback writes: its update data, the first node of every association and the bone's frame.
-unsafe fn regions(ud: u64, frame: u64, frame_from: u64, frame_len: usize) -> [(u64, usize); 16] {
+pub(crate) unsafe fn regions(ud: u64, frame: u64, frame_from: u64, frame_len: usize) -> [(u64, usize); 16] {
     let mut out = [(0u64, 0usize); 16];
     out[0] = (ud, 0x70);
     out[1] = (frame + frame_from, frame_len);
