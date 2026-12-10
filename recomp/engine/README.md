@@ -117,9 +117,13 @@ Set `LCS_RS_VERIFY=1` to check the ports.
 | `CEntity::GetIsTouching` (entity, sphere) | 0x3319b0, 0x331afc | ✓ |
 | `CEntity` reference list: `RegisterReference`, `CleanUpOldReference`, `ResolveReferences`, `PruneReferences` | 0x35dc00, 0x35dc58, 0x35dc9c, 0x35dd0c | ✓ |
 | `CPhysical::ApplyFriction`, `ApplyAirResistance`, `GetSpeed`, `GetHasCollidedWith`, friction and `CVector` forms of the forces | 0x348afc, 0x348b4c, 0x34a078, 0x34de44, 0x348c4c, 0x348c80, 0x34e374, 0x34e3d8, 0x350064 | port test only |
+| `CPhysical::ApplyTurnForceMultiplayer`, `ApplySpringCollision`, `ApplySpringCollisionAlt`, `ApplySpringDampening` (`physics3.rs`) | 0x348688, 0x3506fc, 0x3508d0, 0x350af0 | ✓ shadow + random test, 14 mutations caught |
+| `CPhysical::ApplyFriction(float, CColPoint&)` (`physics4.rs`) | 0x350e70 | ✓ except the spark path (see below) |
 | `CEntity::GetBoundCentre` | 0x3ed78c | not exercised |
 
 The scripted run for these reached a Portland street with traffic (`--teleport 1144 -600 16 0`): 37,891,951 verified calls, 0 mismatches (8 Dec 2026). Reference lists longer than 19 entries are not verified.
+
+`ApplyFriction(float, CColPoint&)` spawns four sparks through `CParticle::AddParticle` (0x48bcc8) on some surfaces, which the original would repeat in the shadow run. A call that plans sparks is therefore not shadowed (the speeds are computed by the same code as without sparks); the spark gate (`CColPoint+0x26` not 2 or 4, surface table 0x36a450 returns 1) and the spark vector are checked by reading only, not by test. The random test uses surfaces that do not spark and draws real time steps (0.2 to 5) and very small speeds, because with the idle time step of the start-up the stopping impulse was never the one chosen.
 
 ### CVehicle, CAutomobile, CBike queries (`vehicle.rs`)
 

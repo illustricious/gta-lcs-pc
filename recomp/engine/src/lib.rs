@@ -38,6 +38,8 @@ mod velocity; // velocity extraction bone callbacks, after anim3
 mod world; // CWorld
 mod worldgeom; // cWorldGeom::SetLodDistance / IsVisible
 mod vehx; // more small vehicle and handling functions, uses change_at!
+mod physics4; // CPhysical::ApplyFriction(float, CColPoint)
+mod physics3; // CPhysical spring and multiplayer forces
 mod physics2; // CPhysical::ProcessControl, CheckCollision, AddCollisionRecord
 mod worldadd; // entity lists: CWorld::Add/Remove, moving list, CPhysical::Remove
 mod worldq; // pool handles, sector list scans, uses change_at!

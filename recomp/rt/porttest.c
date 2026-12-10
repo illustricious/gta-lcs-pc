@@ -204,6 +204,41 @@ void port_test(CPU *c) {
             call(c, 0x348b4c, (uint64_t)ped, 0, 0, 0);
             call(c, 0x348afc, (uint64_t)ped, 0, 0, 0);
             call(c, 0x34de44, (uint64_t)ped, 1 + rnd(8), 0, 0);
+            /* a real time step (the game is not running yet, so the global is still about zero) */
+            float *tsp = (float *)M64(G_BASE + 0x7f91e8), tskeep = *tsp;
+            *tsp = rnd(4) ? frnd(0.2f, 2.5f) : frnd(2.5f, 5.0f);
+            /* spring and multiplayer forces (physics3.rs): draw every flag bit, both signs of dot and the clamp ends */
+            {
+                static float dir[4], normal[4], rel[4], spout[4];
+                M16((uint64_t)ped + 0x182) = (uint16_t)rnd(0x10000);
+                for (int k = 0; k < 4; k++) {
+                    dir[k] = pick(-3.0f, 3.0f); normal[k] = pick(-3.0f, 3.0f); rel[k] = pick(-60.0f, 60.0f);
+                }
+                callx(c, 0x348688, (uint64_t)ped, (uint64_t)force, (uint64_t)point, 0, 0, 0, 0.0f);
+                c->v[1].f[0] = pick(-0.5f, 1.5f); c->v[2].f[0] = pick(-4.0f, 4.0f);
+                callx(c, 0x3506fc, (uint64_t)ped, (uint64_t)dir, (uint64_t)point, (uint64_t)spout, 0, 0, pick(-8.0f, 8.0f));
+                c->v[1].f[0] = pick(-0.5f, 1.5f); c->v[2].f[0] = pick(-4.0f, 4.0f);
+                callx(c, 0x3508d0, (uint64_t)ped, (uint64_t)dir, (uint64_t)point, (uint64_t)normal, (uint64_t)spout, 0, pick(-8.0f, 8.0f));
+                c->v[1].f[0] = pick(-3.0f, 3.0f);
+                callx(c, 0x350af0, (uint64_t)ped, (uint64_t)dir, (uint64_t)point, (uint64_t)rel, 0, 0, pick(-3.0f, 3.0f));
+            }
+            /* ApplyFriction(float, CColPoint&): surfaces that throw sparks (table at 0x23a920 returns 1) are left out, the
+               port would call AddParticle on a world that is not set up yet */
+            {
+                static uint8_t colp[0x40];
+                static const uint8_t quiet[] = {0, 1, 2, 3, 5, 17, 18, 19, 20, 21, 22, 23, 25, 26, 29, 30, 33, 34, 200};
+                for (int k = 0; k < 0x24; k += 4) MF32((uint64_t)colp + k) = pick(-5.0f, 5.0f);
+                for (int k = 0x14; k < 0x20; k += 4) MF32((uint64_t)colp + k) = pick(-1.0f, 1.0f);
+                M8((uint64_t)colp + 0x24) = quiet[rnd(sizeof quiet)];
+                M8((uint64_t)colp + 0x26) = (uint8_t)rnd(6);
+                M8((uint64_t)ped + 0x59) = (uint8_t)rnd(256);
+                /* the earlier calls of the round clear the friction speeds: draw all of them again, also very small ones and
+                   a light object so the stopping impulse (-mass * speed) is the one that is picked */
+                for (int k = 0x90; k < 0xd0; k += 4) MF32((uint64_t)ped + k) = pick(-6.0f, 6.0f) * (rnd(3) == 0 ? 0.02f : 1.0f);
+                if (rnd(3) == 0) MF32((uint64_t)ped + 0xf0) = frnd(0.5f, 4.0f);
+                callx(c, 0x350e70, (uint64_t)ped, (uint64_t)colp, 0, 0, 0, 0, pick(-1.0f, 2.0f));
+            }
+            *tsp = tskeep;
             *c = keep;
         }
         rt_log("porttest: 4000 rounds of the physics ports done\n");

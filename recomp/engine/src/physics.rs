@@ -41,16 +41,16 @@ extern "C" {
     fn G_35dd0c_orig(c: *mut Cpu);
 }
 
-fn addr<T>(v: &T) -> u64 {
+pub(crate) fn addr<T>(v: &T) -> u64 {
     v as *const T as u64
 }
 
-unsafe fn time_step() -> f32 {
+pub(crate) unsafe fn time_step() -> f32 {
     rf32(got(GOT_TIME_STEP))
 }
 
 /// Speed limit of the force functions: [-4, 4], NaN passes through.
-fn limit(v: f32) -> f32 {
+pub(crate) fn limit(v: f32) -> f32 {
     if v < -4.0 {
         -4.0
     } else {
@@ -59,7 +59,7 @@ fn limit(v: f32) -> f32 {
 }
 
 /// field += v * scale, optionally limited.
-unsafe fn add_scaled(field: u64, v: [f32; 3], scale: f32, limited: bool) {
+pub(crate) unsafe fn add_scaled(field: u64, v: [f32; 3], scale: f32, limited: bool) {
     let old: [f32; 3] = load(field);
     let new: [f32; 3] = core::array::from_fn(|i| {
         let sum = v[i] * scale + old[i];
@@ -68,7 +68,7 @@ unsafe fn add_scaled(field: u64, v: [f32; 3], scale: f32, limited: bool) {
     store(field, &new);
 }
 
-unsafe fn move_force(p: u64, force: [f32; 3]) {
+pub(crate) unsafe fn move_force(p: u64, force: [f32; 3]) {
     add_scaled(p + 0x90, force, 1.0 / rf32(p + 0xf0), true);
 }
 
@@ -77,7 +77,7 @@ unsafe fn friction_move_force(p: u64, force: [f32; 3]) {
 }
 
 /// Torque of `force` applied at `point` (relative to the entity), about the centre of mass.
-unsafe fn torque(p: u64, force: [f32; 3], point: [f32; 3]) -> [f32; 3] {
+pub(crate) unsafe fn torque(p: u64, force: [f32; 3], point: [f32; 3]) -> [f32; 3] {
     let mut com = [0.0f32; 4];
     rotate_vector(p + 0x10, p + 0x108, core::ptr::addr_of_mut!(com) as u64);
     let com = core::ptr::read_volatile(&com);
@@ -89,7 +89,7 @@ unsafe fn torque(p: u64, force: [f32; 3], point: [f32; 3]) -> [f32; 3] {
     [out[0], out[1], out[2]]
 }
 
-unsafe fn turn_force(p: u64, force: [f32; 3], point: [f32; 3]) {
+pub(crate) unsafe fn turn_force(p: u64, force: [f32; 3], point: [f32; 3]) {
     let t = torque(p, force, point);
     add_scaled(p + 0xa0, t, 1.0 / rf32(p + 0xf4), true);
 }

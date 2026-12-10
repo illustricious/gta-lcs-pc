@@ -150,8 +150,7 @@ summed time step per element group in `RslAnimBlendElementGroupUpdateAnimations`
   moving-list fix. Long sessions and missions have only had scripted testing.
 - `rt/porttest.c`, `lift.py` and the other working files may show LF/CRLF warnings from git; harmless.
 
-**Next steps** (in this order; each is a few hundred instructions and shadow-verifiable): `CPhysical::ApplyTurnForceMultiplayer`,
-`ApplySpringCollision`, `ApplySpringCollisionAlt`, `ApplySpringDampening`, `ApplyFriction(float, CColPoint)`; then `ApplyGravity`
+**Next steps** (in this order; each is a few hundred instructions and shadow-verifiable): the `CPhysical::Apply*` group is done (`physics3.rs`, `physics4.rs`: spring collision, spring dampening, multiplayer turn force, `ApplyFriction(float, CColPoint)`); then `ApplyGravity`
 (function-local statics with guards and a ground probe, so verify only the plain path), `ProcessCollision` (1,022 instructions) and
 the sector-list collision functions (`ProcessCollisionSectorList`, 1,947). `CWorld::FindGroundZ*` and `ProcessVerticalLine*` call into
 the collision system and need a differential test with a real small world. For draw distance see [recomp/LOD_PLAN.md](recomp/LOD_PLAN.md):
