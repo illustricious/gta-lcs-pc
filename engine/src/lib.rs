@@ -1,7 +1,7 @@
 //! Rust reimplementations of engine functions of GTA: Liberty City Stories (Android 2.4.379).
 //!
 //! The recompiled game calls every function through its public C symbol (`G_<address>`). For a
-//! function listed in `HOST_HOOKS` (translator/lift.py) the recompiled body is renamed `G_<address>_orig`,
+//! function listed in `hooks` (game/patches.toml) the recompiled body is renamed `G_<address>_orig`,
 //! and the symbol exported here takes its place. Each port keeps the original ABI: arguments and
 //! results stay in the guest registers of the [`Cpu`] it receives.
 //!

@@ -48,7 +48,7 @@ The game boots to gameplay and plays: title, legal screens, menu, new game, load
    - a host shim `IMP(name)`;
    - a trap.
 5. `rt/main.c` calls the original JNI entry points in `GameActivity` order, then calls `viewOnDrawFrame` every frame.
-6. Host hooks (`HOST_HOOKS` in `lift.py`) rename an original function to `<entry>_orig` and let a host wrapper take its public name. They are used for the timer (`G_370b30`), the frontend (`G_527bf4`) and a few engine fixes.
+6. Host hooks (`hooks` in `game/patches.toml`) rename an original function to `<entry>_orig` and let a host wrapper take its public name. They are used for the timer (`G_370b30`), the frontend (`G_527bf4`) and a few engine fixes.
 
 ## Diagnostics
 
@@ -95,7 +95,7 @@ Left open (the user chose to do these later):
 
 - Repository: `gta-lcs-pc`, branch `main`, remote `origin` on GitHub. Recent commits are local, not pushed.
   Git has no `user.email` configured; commits pass `-c user.name=... -c user.email=...` taken from the earlier log.
-- Dev build, in PowerShell from `gta-lcs-pc` (drop `--no-lift` after changing `HOST_HOOKS`; check for `built ` in the
+- Dev build, in PowerShell from `gta-lcs-pc` (drop `--no-lift` after changing `game/patches.toml`; check for `built ` in the
   output, a failed build leaves the old exe):
 
 ```powershell

@@ -22,90 +22,12 @@ from elftools.elf.elffile import ELFFile
 sys.path.insert(0, str(Path(__file__).parent))
 from a64 import Translator, Unsupported, hx, split_top  # noqa: E402
 
-# Host wrappers retain the generated implementation as <entry>_orig.
-# Calls and dispatch tables keep the public entry name, so both direct and
-# indirect guest calls pass through the wrapper. Addresses are version-pinned.
-# Functions replaced by host code: the recompiled body becomes <entry>_orig.
-# 0x496d04..0x496e80: CSimpleModelInfo LOD queries, ported to Rust (engine/src/lod.rs).
-HOST_HOOKS = {'G': {0x370b30, 0x527bf4, 0x41e0cc, 0x48ca2c, 0x4106e8,
-                    0x496d04, 0x496d20, 0x496d80, 0x496dc4, 0x496e2c, 0x496e80,
-                    0x4772fc,
-                    # CHud radar getters and CRadar helpers, ported to Rust (engine/src/hud.rs)
-                    0x48411c, 0x48416c, 0x4841c8, 0x484224, 0x35a400, 0x358b34, 0x358b98, 0x358bd8,
-                    # CTimeCycle and FillGaps<T>, rewritten in Rust (engine/src/timecycle.rs)
-                    0x36d570, 0x3705f0, 0x37060c, 0x370630, 0x36d194, 0x36f090, 0x36f66c, 0x36fd14,
-                    0x3703bc, 0x370428, 0x370494, 0x370518, 0x37058c,
-                    # CPad action getters with per-action bindings (engine/src/pad.rs)
-                    0x345e84, 0x345c20, 0x345b70, 0x345d94, 0x345de4, 0x345c88, 0x345cbc, 0x3464e4,
-                    0x345684, 0x345780, 0x345e1c, 0x345e48, 0x346038, 0x346090, 0x346758, 0x345a20,
-                    0x3452dc, 0x345490, 0x344ea0, 0x3458c4, 0x345938, 0x3459ac,
-                    0x563238,  # CalcScreenSize: world cull counters (rt/engine_bridge.c)
-                    0x46f818,  # CDraw::SetFOV: FOV scale (engine/src/camera.rs)
-                    0x48488c,  # CHud::DrawAfterFade: the trainer menu is drawn after it (rt/trainer.c)
-                    0x39d28c, 0x39bfd0, 0x39ef48,  # cWorldStream swap / RemoveOldSectorModels / Render: sector cross-fade (rt/world_fade.c)
-                    0x4ec4d4,  # cHandlingDataMgr::ConvertDataToGameUnits (engine/src/handling.rs)
-                    0x4f65fc, 0x4f6aa4, 0x4f66fc,  # cTransmission (engine/src/transmission.rs)
-                    # CAnimBlendAssociation / CAnimBlendNode playback (engine/src/animation.rs)
-                    0x2e8e20, 0x2e91d4, 0x2e973c, 0x2e6d64, 0x2e6e0c, 0x2e6ed8, 0x2e6f84, 0x2e6f98, 0x2e762c, 0x2e765c,
-                    0x4a4408, 0x4a3c40, 0x483a98,  # modern HUD: radar ring, weapon picture, clock (engine/src/hud.rs)
-                    0x47db64, 0x483db0, 0x482950, 0x482b48, 0x483364,  # CHud draw parts: HUD settings (engine/src/hud.rs)
-                    0x4f7414, 0x4f7aa4,  # CVehicle::ProcessWheel / ProcessBikeWheel: skid_fix (engine/src/wheel.rs)
-                    # CMatrix / CVector / CGeneral (engine/src/math.rs)
-                    0x322130, 0x33135c, 0x34a1d0, 0x351de8, 0x3a5c10, 0x3a5c54, 0x3a5c98, 0x3a5d20, 0x4083c0, 0x5079c8,
-                    0x33c88c, 0x33c8b8, 0x33c914, 0x33c9c0, 0x33ca3c,
-                    # CPhysical forces, CEntity queries and references (engine/src/physics.rs)
-                    0x348500, 0x348568, 0x3487c4, 0x348afc, 0x348b4c, 0x348c4c, 0x348c80, 0x34a078, 0x34de84, 0x34e374,
-                    0x34e3d8, 0x350064, 0x34de44, 0x3319b0, 0x331afc, 0x3ed78c, 0x35dc00, 0x35dc58, 0x35dc9c, 0x35dd0c,
-                    # CVehicle / CAutomobile / CBike queries (engine/src/vehicle.rs)
-                    0x4f71a0, 0x4e7178, 0x4f80d8, 0x4f9104, 0x4f917c, 0x4f9264, 0x4f9280, 0x4f93a0, 0x4f93f4, 0x4f9430,
-                    0x4f9468, 0x4f9484, 0x4f94b8, 0x4f94e0, 0x4f950c, 0x4f9728, 0x4f9764, 0x4f97c0, 0x4f9820, 0x4f9ad4,
-                    0x4f9b84, 0x4f9dfc, 0x4c5a08, 0x4c64d8, 0x4c8354, 0x4d65c4, 0x4d9960, 0x4dae74, 0x4e2908,
-                    # CPed queries and small state changes (engine/src/ped.rs)
-                    0x41a628, 0x41b178, 0x41b1ac, 0x41b3f0, 0x41b6a4, 0x41c24c, 0x41cecc, 0x425314, 0x41de58, 0x41e4e8,
-                    0x42b25c, 0x42b27c, 0x42cbe0, 0x42cc00, 0x434ab0, 0x435fbc, 0x448b80, 0x457248, 0x41b1bc, 0x41b370,
-                    0x422058, 0x42a020, 0x433dd0, 0x435f04, 0x435f34, 0x434700,
-                    # CPlayerPed / CWeapon queries and small state changes (engine/src/player.rs)
-                    0x46086c, 0x45f83c, 0x460ca8, 0x461258, 0x45cc28, 0x45f640, 0x46128c, 0x4612c4, 0x461964, 0x461910,
-                    0x513610, 0x513634, 0x514468, 0x508f60,
-                    0x37de54, 0x37e8a8, 0x378ef4, 0x378ec8, 0x37e918,  # CWorld (engine/src/world.rs)
-                    0x4ec450, 0x4ec7bc, 0x4ec7e0, 0x4cf0b4, 0x4defa4, 0x4d85a0, 0x4d75f8, 0x4d761c, 0x4e2f30,  # handling / vehicle (engine/src/vehx.rs)
-                    0x2e6ec8, 0x2e6fa4, 0x2e6fb4, 0x2ebd0c, 0x2ebd78, 0x2ebda4, 0x2ebdc8, 0x2ebde8,  # CAnimManager etc. (engine/src/animmgr.rs)
-                    0x2e9a88, 0x2e97e4, 0x2ea0ac, 0x2e9dc8,  # velocity extraction bone callbacks (engine/src/velocity.rs)
-                    0x34842c, 0x348484, 0x37359c, 0x373250, 0x347d78, 0x3321bc, 0x332418,
-                    0x348688, 0x3506fc, 0x3508d0, 0x350af0, 0x350e70,  # CPhysical spring forces (engine/src/physics3.rs)
-                    0x348d74, 0x34a148, 0x349ff0, 0x34dd20, 0x34dd44,  # CPhysical control and collision records (engine/src/physics2.rs)  # entity lists (engine/src/worldadd.rs)
-                    0x355690, 0x3556e0, 0x355734, 0x355784, 0x3557d8, 0x355828, 0x33c7a0, 0x33c7c4, 0x352168,  # pool handles, queries (engine/src/worldq.rs)
-                    0x379950, 0x37a2ec, 0x377cd4,  # sector list scans (engine/src/worldq.rs)
-                    0x3891fc, 0x38b9b8,  # cWorldGeom::SetLodDistance / IsVisible (engine/src/worldgeom.rs)
-                    0x3d1d08, 0x3d1ea8, 0x3d2158, 0x3d20d4, 0x3cf754, 0x3ce4d0,  # CPathFind (engine/src/path.rs)
-                    # more CPed / CPlayerPed (engine/src/pedx.rs)
-                    0x41a610, 0x42c1e0, 0x435538, 0x435508, 0x41c3e8, 0x435f78, 0x436fc4, 0x435730, 0x43383c, 0x431dd0,
-                    0x460ef4, 0x4617b0, 0x43aa64,
-                    # CQuaternion (engine/src/quat.rs)
-                    0x3a5584, 0x3a579c, 0x3a5a38, 0x3a59a0, 0x3a59e4, 0x3a5aec, 0x3a5b28, 0x3a5a28, 0x3a5b64, 0x3a5b74,
-                    0x3a5b8c, 0x3a5ba0, 0x3a5bb4, 0x3a5a5c, 0x3a5a94, 0x3a5a78, 0x3a5bc4, 0x3a592c, 0x3a5668, 0x3a57c0,
-                    # CAnimBlendNode key frames and pose (engine/src/anim2.rs)
-                    0x2e7d00, 0x2e7fa8, 0x2e7bc0, 0x2e8534, 0x2e81ac, 0x2e8428, 0x2e7760,
-                    # per-bone pose callbacks (engine/src/anim3.rs)
-                    0x2e9344, 0x2e94e0, 0x2e971c, 0x2e9288, 0x3a5168,
-                    0x331460, 0x463948, 0x46585c,  # ped and car fade-in (engine/src/fade.rs)
-                    0x328188,  # CCamera::Process: car and ped generation distance x draw distance (engine/src/camera.rs)
-                    0x543b7c,  # Touchscreen::Render: on-screen controls hidden (rt/tweaks.c)
-                    # CCamera / CCam queries and setters (engine/src/camera.rs)
-                    0x3135fc, 0x329e10, 0x329ee8, 0x329dd4, 0x329de0, 0x328164, 0x329dec, 0x3299c4, 0x32e3f4,
-                    0x329e18, 0x329eac, 0x32e1f8, 0x31fb84, 0x313a78, 0x32807c, 0x328088, 0x327324, 0x32af08,
-                    0x32dffc, 0x326a20, 0x32bf70, 0x32e080, 0x32e438, 0x32e410, 0x32e220, 0x32e310}}  # CFont::PrintString: text capture for host-drawn engine menu pages (rt/frontend.c)
-
-# Float literals scaled at run time by the draw distance (rt/shadows.c rt_scale_f32): address of the instruction that
-# loads the literal -> 0 distance (x k), 1 squared distance (x k^2). CShadows::StoreShadowForVehicle cut-off and fade
-# distances, and the squared cut-off of StoreShadowForPedObject.
-CONST_SCALE = {0x493134: 1, 0x493144: 0, 0x493150: 1, 0x49315c: 0, 0x4939a8: 1}
-
-# Constants replaced at translation time: address -> (old, new) text of the immediate. cWorldStream's three sector
-# buffers grow from 0x20d000 to 0x80d000 bytes, for re-baked sectors with more detail (tools/worldtool).
-CONST_SET = {a: ('0x200000u', '0x800000u') for a in (0x39b7dc, 0x39b7fc, 0x39b81c, 0x39bbbc)}
-# The alpha queue of the world stream has no bounds check: 1024 entries of 24 bytes become 8192.
-CONST_SET[0x39b4ec] = ('0x6000u', '0x30000u')
+# Patches for one binary come from a TOML file (--patches, see game/patches.toml), keyed by module prefix:
+#   hooks:    functions replaced by host code; the translated body becomes <entry>_orig, callers keep the entry name
+#   scale:    [address, kind] float literals routed through scale_fn at run time (0: x k, 1: x k^2)
+#   set:      constants replaced at translation time (addrs, old and new text of the immediate)
+# Without --patches the translation is plain: no hooks, no replaced constants.
+PATCHES = {}
 
 CHUNK = 0x8000  # bytes of guest text per generated C file
 TERMINATORS = {'b', 'ret', 'br', 'brk', 'udf', '.byte'}
@@ -481,14 +403,15 @@ def emit_region(mod, tr_stats, start, end):
         text += '\nvoid %s(CPU *c) { RT_ENTER(%s); %s_body(c, 0); }' % (name, hx(mod.base + start), name)
         for t in extra:
             text += '\nvoid %s(CPU *c) { RT_ENTER(%s); %s_body(c, %s); }' % (mod.fname(t), hx(mod.base + t), name, hx(t))
-    if mod.prefix == 'G':
-        for addr, kind in CONST_SCALE.items():
-            pat = re.compile(r'^(.*?)(0x[0-9a-f]{8})(ull|u)(.*?/\* %x )' % addr, re.M)
-            text = pat.sub(lambda m: '%srt_scale_f32(%su, %d)%s%s' % (m.group(1), m.group(2), kind, 'ull' if False else '', m.group(4)) if m.group(3) == 'u' else '%s(uint64_t)rt_scale_f32(%su, %d)%s' % (m.group(1), m.group(2), kind, m.group(4)), text)
-    if mod.prefix == 'G':
-        for addr, (old, new) in CONST_SET.items():
-            text = re.sub(r'^(.*?)%s(.*?/\* %x )' % (old, addr), lambda m: m.group(1) + new + m.group(2), text, flags=re.M)
-    for hooked in HOST_HOOKS.get(mod.prefix, set()):
+    patch = PATCHES.get(mod.prefix, {})
+    fn = patch.get('scale_fn', 'rt_scale_f32')
+    for addr, kind in patch.get('scale', []):
+        pat = re.compile(r'^(.*?)(0x[0-9a-f]{8})(ull|u)(.*?/\* %x )' % addr, re.M)
+        text = pat.sub(lambda m: '%s%s(%su, %d)%s' % (m.group(1), fn, m.group(2), kind, m.group(4)) if m.group(3) == 'u' else '%s(uint64_t)%s(%su, %d)%s' % (m.group(1), fn, m.group(2), kind, m.group(4)), text)
+    for entry in patch.get('set', []):
+        for addr in entry['addrs']:
+            text = re.sub(r'^(.*?)%s(.*?/\* %x )' % (re.escape(entry['old']), addr), lambda m: m.group(1) + entry['new'] + m.group(2), text, flags=re.M)
+    for hooked in patch.get('hooks', []):
         entry = mod.fname(hooked)
         text = text.replace('void %s(CPU *c)' % entry, 'void %s_orig(CPU *c)' % entry)
     return text + '\n'
@@ -508,7 +431,12 @@ def main():
     ap.add_argument('--prefix', default='G')
     ap.add_argument('--base', type=lambda v: int(v, 0), default=0x200000000)
     ap.add_argument('--entries', help='file with extra entry addresses (hex, one per line)')
+    ap.add_argument('--patches', help='TOML file with hooks and constant patches (see game/patches.toml)')
     args = ap.parse_args()
+    if args.patches:
+        import tomllib
+        with open(args.patches, 'rb') as f:
+            PATCHES.update(tomllib.load(f))
     t0 = time.time()
     mod = Module(args.lib, args.prefix, args.base)
     extra = set()

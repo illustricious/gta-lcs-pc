@@ -64,7 +64,7 @@ The menu object is `FrontEndMenuManager` (`G+0x9ec538`), with the current screen
 
 A host hook wraps a recompiled function and calls the original for every case it does not handle.
 
-1. Add the entry address to `HOST_HOOKS` in `lift.py`. The original implementation is then named `<entry>_orig`, while every caller and dispatch table keeps the public name.
+1. Add the entry address to `hooks` in `game/patches.toml`. The original implementation is then named `<entry>_orig`, while every caller and dispatch table keeps the public name.
 2. Provide a host wrapper under the public name.
 3. Run the build with lifting once after changing the table.
 

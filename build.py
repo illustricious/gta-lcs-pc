@@ -52,7 +52,7 @@ def lift():
     (OUT).mkdir(parents=True, exist_ok=True)
     for prefix, lib, base in MODULES:
         run([sys.executable, str(ROOT / 'translator' / 'lift.py'), str(LIBS / lib), str(OUT / prefix), '--prefix', prefix,
-             '--base', hex(base), '--entries', str(ROOT / 'translator' / ('entries_%s.txt' % prefix))], env=env)
+             '--base', hex(base), '--patches', str(GAME / 'patches.toml'), '--entries', str(ROOT / 'translator' / ('entries_%s.txt' % prefix))], env=env)
 
 
 def glue():

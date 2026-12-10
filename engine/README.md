@@ -4,7 +4,7 @@ This crate holds Rust reimplementations of engine functions. It is a `no_std` st
 
 ## How a port replaces a function
 
-1. Its address goes into `HOST_HOOKS` in `translator/lift.py`. The recompiled body is then renamed `G_<addr>_orig`.
+1. Its address goes into `hooks` list in `game/patches.toml`. The recompiled body is then renamed `G_<addr>_orig`.
 2. The crate exports `G_<addr>` with the same guest ABI: the arguments and the result stay in the `Cpu` registers.
 
 Every caller, including indirect calls and PLT stubs, now reaches the Rust version.

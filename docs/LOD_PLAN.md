@@ -82,7 +82,7 @@ Each phase ends in something checkable. Stop and report at the two gates.
 - Make it a setting (`lcs.ini`, default off until played).
 
 ### 5. Port the stream to Rust (optional, after it works)
-- `Stream`, `Update`, `SwapToStreamedSector`, then `Render` (6904 bytes), each hooked through `lift.py` `HOST_HOOKS`
+- `Stream`, `Update`, `SwapToStreamedSector`, then `Render` (6904 bytes), each hooked through `game/patches.toml` hooks
   and verified like the existing ports. This also unblocks `world_fade`, whose second `Render(1)` has an unknown side
   effect.
 

@@ -64,6 +64,7 @@ Source: "{#Root}\runtime\*.c"; DestDir: "{app}\src\runtime"; Flags: ignoreversio
 Source: "{#Root}\runtime\*.h"; DestDir: "{app}\src\runtime"; Flags: ignoreversion
 Source: "{#Root}\game\*.c"; DestDir: "{app}\src\game"; Flags: ignoreversion
 Source: "{#Root}\game\*.h"; DestDir: "{app}\src\game"; Flags: ignoreversion
+Source: "{#Root}\game\patches.toml"; DestDir: "{app}\src\game"; Flags: ignoreversion
 Source: "{#Sdl}\include\*"; DestDir: "{app}\src\.tools\sdl3\SDL3-3.4.18\include"; Flags: ignoreversion recursesubdirs
 Source: "{#Sdl}\lib\x64\SDL3.lib"; DestDir: "{app}\src\.tools\sdl3\SDL3-3.4.18\lib\x64"; Flags: ignoreversion
 Source: "{#Sdl}\lib\x64\SDL3.dll"; DestDir: "{app}\src\.tools\sdl3\SDL3-3.4.18\lib\x64"; Flags: ignoreversion
