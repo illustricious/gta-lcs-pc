@@ -628,7 +628,7 @@ void port_test(CPU *c) {
             for (int k = 0; k < NN; k++) arena.entflags[k] = (int8_t)0x80;
             for (int k = 0; k < NE; k++) {
                 uint64_t e = (uint64_t)arena.ents[k];
-                uint64_t flags = (rnd(2) ? 0x800000ull : 0) | (rnd(3) == 0 ? 8 : rnd(2) ? 12 : 0) | (rnd(3) == 0 ? 2 : 0) | (rnd(4) == 0 ? 0x800 : 0) | (rnd(6) == 0 ? 0x100000000000ull : 0) | (rnd(8) == 0 ? 0x10000000000ull : 0);
+                uint64_t flags = (rnd(2) ? 0x800000ull : 0) | (rnd(3) == 0 ? 8 : rnd(2) ? 12 : 0) | (rnd(3) == 0 ? 2 : 0) | (rnd(4) == 0 ? 0x800 : 0) | (rnd(6) == 0 ? 0x100000000000ull : 0) | (rnd(3) == 0 ? ((uint64_t)rnd(4096) << 32) : 0) | (rnd(8) == 0 ? ((uint64_t)rnd(0x10000) << 48) : 0);
                 M64(e + 0x58) = flags;
                 M8(e + 0x5d) = (uint8_t)(rnd(3) == 0 ? 0x10 : 0);
                 M8(e + 0x7e) = (uint8_t)rnd(4);

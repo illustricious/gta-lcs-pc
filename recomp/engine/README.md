@@ -346,3 +346,22 @@ Build it with `--remap-path-prefix` for the repository folder and your home fold
 - Run-to-run note: now and then the host fails at start-up with "cannot map libopenal.so at its link base 0x210000000"
   (seen twice, never twice in a row); starting again works.
 
+## Fix: pedestrians processed twice (10 Dec 2026, `worldadd.rs`)
+- **Symptom (reported while playing at 60 and 120 fps):** some pedestrians animated about twice as fast (a carjacked driver
+  stepped out before Toni's throw animation had played), and some cars and helicopters lunged at the player.
+- **Cause:** `CWorld::Remove` decides whether to take the entity out of the moving list with the same test as `Add`. Its code
+  ANDs two immediates, `0x1ffffffff800` and `0xfffff00000000fff`, and I reduced them by hand to `0x1fff00000800`; they reduce
+  to `0x100000000800` (bits 11 and 44, as in `Add`). Entities with a flag in bits 32-43 were therefore never removed, their node
+  stayed in the list, and when the pool slot was reused the same entity was in the list twice, so `CWorld::Process` ran
+  `UpdateAnim` and `ProcessControl` twice per frame for it. About 5 of 22 nearby pedestrians were affected, and it was
+  independent of the frame rate.
+- **How it was found:** `--verbose` logs `movlist: N nodes, M entities listed again`, and a per-group measurement of the animation
+  step per real second showed 2.0 for those pedestrians and 1.0 for the player. With the original recompiled list functions
+  there were no duplicates, and bypassing the ports one by one (then `CWorld::Remove` alone) isolated it.
+- **Why the test missed it:** the random worlds almost never set a flag in bits 32-43 (only bit 40 was drawn, rarely). The generator
+  now draws random bits 32-43 and 48-63. With the old mask the test now reports 98 differing runs; with the fix, 0.
+- **Lesson:** compute immediates with a script, not by hand (`python -c "print(hex(a & b))"`), and give random tests every bit
+  the code can look at, not just the ones it is expected to.
+- After the fix, at 30, 60 and 120 fps: no entity listed twice in the moving list, and every nearby pedestrian's animation
+  advances 1.0 s per real second.
+

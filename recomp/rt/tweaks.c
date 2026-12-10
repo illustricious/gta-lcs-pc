@@ -414,6 +414,39 @@ static void apply_res_scale(void) {
  * runs can be compared from the same starting situation. */
 extern void host_script_axis(int axis, float value);
 int tweaks_autowalk;
+/* --verbose: how fast traffic and pedestrians really move, in units per real second, to compare frame rates.
+ * Tracks the vehicles (pool stride 0x7b0, driver at +0x248) and peds (stride 0xdc0) within 150 units of the player. */
+static void crowd_diag(double real, double px, double py, uint64_t player) {
+    static struct { uint64_t obj; float x, y; } vt[64], pt[64];
+    static unsigned rounds;
+    for (int kind = 0; kind < 2; kind++) {
+        uint64_t pool = M64(M64(G_BASE + (kind ? 0x7f9a38 : 0x7f9720)));
+        uint64_t stride = kind ? 0xdc0 : 0x7b0;
+        __typeof__(vt) *track = kind ? &pt : &vt;
+        double sum = 0, top = 0; int moving = 0, tracked = 0;
+        __typeof__(vt) now_t; memset(&now_t, 0, sizeof now_t);
+        int n = 0;
+        if (pool) for (unsigned i = 0; i < M32(pool + 0x10) && i < 1000 && n < 64; i++) {
+            if (MS8(M64(pool + 8) + i) < 0) continue;
+            uint64_t o = M64(pool) + stride * i;
+            if (o == player) continue;
+            if (!kind && !M64(o + 0x248)) continue; /* vehicles with a driver only */
+            float x = MF32(o + 0x40), y = MF32(o + 0x44);
+            double dx = x - px, dy = y - py;
+            if (dx * dx + dy * dy > 150.0 * 150.0) continue;
+            now_t[n].obj = o; now_t[n].x = x; now_t[n].y = y; n++;
+            for (int k = 0; k < 64; k++) if ((*track)[k].obj == o) {
+                double d = sqrt((x - (*track)[k].x) * (x - (*track)[k].x) + (y - (*track)[k].y) * (y - (*track)[k].y)) / real;
+                tracked++;
+                if (d > 0.5 && d < 60.0) { sum += d; moving++; if (d > top) top = d; }
+            }
+        }
+        memcpy(track, &now_t, sizeof now_t);
+        if (rounds > 0 && moving) rt_log("crowd: %s moving %d of %d tracked, mean %.2f u/s, max %.2f u/s\n", kind ? "peds" : "cars", moving, tracked, sum / moving, top);
+    }
+    rounds++;
+}
+
 static void timing_diag(void) {
     static uint64_t t0; static uint32_t clock0; static float prev[3]; static int still, walking;
     uint64_t now = SDL_GetTicksNS();
@@ -428,6 +461,19 @@ static void timing_diag(void) {
         int cutscene = M8(G_BASE + 0x847d35);
         rt_log("diag: real=%.2f engine=%.2f step=%.3f pos=%.1f,%.1f,%.1f speed=%.2f u/s(real) cutscene=%d walking=%d cclock=%.3f\n",
                real, game, MF32(G_BASE + 0x8722dc), x, y, z, d / real, cutscene, walking, MF32(G_BASE + 0x848a54));
+        if (ped) crowd_diag(real, x, y, ped);
+        {   /* the moving list: nodes, entities listed more than once */
+            uint64_t head = M64(M64(G_BASE + 0x7f9e08)); static uint64_t ents[4096]; int n = 0, dups = 0, shown = 0;
+            for (uint64_t nd = head; nd && n < 4096; nd = M64(nd + 0x10)) ents[n++] = M64(nd);
+            for (int i = 0; i < n; i++) for (int j = 0; j < i; j++) if (ents[i] == ents[j]) {
+                dups++;
+                if (shown < 3) { shown++; uint64_t e = ents[i]; int16_t mi = MS16(e + 0x7c); int cnt = 0; uint64_t first = 0;
+                    for (uint64_t nd = head; nd; nd = M64(nd + 0x10)) if (M64(nd) == e) { cnt++; if (!first) first = nd; }
+                    rt_log("movlist: entity %p model %d listed %d times, flags %llx, +0x120 -> %p (nodes: first %p)%c", (void *)e, mi, cnt, (unsigned long long)M64(e + 0x58), (void *)M64(e + 0x120), (void *)first, 10); }
+                break;
+            }
+            rt_log("movlist: %d nodes, %d entities listed again%c", n, dups, 10);
+        }
         {
             static const char *w[] = {"_ZN9CRenderer15ms_lodDistScaleE", "_ZN21CVisibilityComponents18ms_vehicleLod0DistE",
                                       "_ZN21CVisibilityComponents14ms_pedFadeDistE", "dvLodDistanceScale", "gFarClip"};

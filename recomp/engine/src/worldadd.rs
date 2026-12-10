@@ -1,6 +1,10 @@
 //! Entity list management, rewritten from libGame.so 2.4.379 (behaviour unchanged): `CWorld::Add` / `Remove`,
 //! `CPhysical::AddToMovingList` / `RemoveFromMovingList` / `Remove`.
 //!
+//! The test that decides whether an entity is in the moving list is the same on Add and Remove: kind bits (flags & 0xe | 8)
+//! != 0xa, and flags bits 11 and 44 clear (mask 0x100000000800). Remove's code ANDs two immediates (0x1ffffffff800 and
+//! 0xfffff00000000fff) that reduce to that same mask.
+//!
 //! CEntity: +0 vtable (slot 0 Add, slot 8 Remove), +0x58 u64 flags (bits 2-3: model reference kind, bit 23: lives in the
 //! big-building lists), +0x5d flags (bit 4: not in the moving list), +0x7e u8 big-building list index, +0x84 model index,
 //! +0x118 first CEntryInfoNode (the sector lists the physical object is in), +0x120 its CPtrNode in the moving list.
@@ -148,7 +152,7 @@ pub unsafe extern "C" fn G_373250(c: *mut Cpu) {
         }
     }
     let flags = r64(e + 0x58);
-    if in_moving_list_kind(flags) && flags & 0x1fff_0000_0800 == 0 {
+    if in_moving_list_kind(flags) && flags & 0x1000_0000_0800 == 0 {
         remove_from_moving_list(c, e);
     }
 }
