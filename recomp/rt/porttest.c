@@ -75,6 +75,9 @@ static void test_bound_rect(CPU *c) {
     }
 }
 
+/* stands in for a kind-2 entity's virtual collision notice (vtable slot 0xa0) */
+static void test_notice(CPU *c) { (void)c; }
+
 static uint16_t half_of(float f) {
     uint32_t w;
     memcpy(&w, &f, 4);
@@ -760,6 +763,76 @@ void port_test(CPU *c) {
         }
         M64(ptrVar) = keepPtr; M64(secVar) = keepSec;
         rt_log("porttest: CEntity::Add and Remove, %d differing runs of 1500 rounds (%d added, %d removed something)\n", diff, touched, removed);
+    }
+    /* CPhysical ports (recomp/engine/src/physics2.rs): ProcessControl and AddCollisionRecord are shadow-verified by the port
+     * itself; CheckCollision runs the original and the port on copies of the same entity */
+    {
+        extern void G_34a148_orig(CPU *), G_349ff0_orig(CPU *);
+        static uint8_t obj[0x400], other[0x400], vtable[0x100], entries[4][0x28], sector[4][0x60];
+        static const float fv[] = {0.0f, 0.0f, 1e-5f, 1e-4f, 0.001f, 0.01f, 0.1f, 1.0f, 5.0f, -0.0003f, -2.0f};
+        uint64_t scanVar = M64(G_BASE + 0x7f9e10), timeVar = M64(G_BASE + 0x7f9208);
+        uint64_t thunk = rt_thunk(test_notice, "test_notice");
+        (void)timeVar;
+        for (int k = 0; k < 0x20; k++) M64((uint64_t)vtable + 8 * k) = thunk;
+        int bad = 0;
+        for (int i = 0; i < 8000; i++) {
+            /* ProcessControl */
+            memset(obj, 0, sizeof obj);
+            for (unsigned k = 0x90; k < 0x100; k += 4) MF32((uint64_t)obj + k) = fv[rnd(sizeof fv / sizeof fv[0])] * (rnd(4) ? 1.0f : 0.1f);
+            MF32((uint64_t)obj + 0xfc) = rnd(2) ? pick(0.0f, 1.2f) : (rnd(2) ? 0.1f : 0.05f + 0.001f * (float)rnd(100));
+            uint64_t flags = ((uint64_t)rnd(1 << 16) << 16 | rnd(1 << 16)) | ((uint64_t)rnd(1 << 16) << 32) | ((uint64_t)rnd(1 << 16) << 48);
+            flags = (flags & ~0xeull) | (uint64_t)(rnd(8) << 1);
+            if (rnd(4) == 0) flags = (flags & ~0x1f0ull) | 0x20;
+            if (rnd(2)) flags = (flags & ~0xeull) | (rnd(2) ? 8 : 6);
+            if (rnd(3)) flags &= ~0x4000ull;
+            if (rnd(3)) flags &= ~0x2000ull;
+            M64((uint64_t)obj + 0x58) = flags;
+            M16((uint64_t)obj + 0x182) = (uint16_t)rnd(65536);
+            M8((uint64_t)obj + 0x129) = (uint8_t)(rnd(3) ? rnd(14) : rnd(256));
+            call(c, 0x348d74, (uint64_t)obj, 0, 0, 0);
+            /* AddCollisionRecord and the treadable variant */
+            memset(obj, 0, sizeof obj); memset(other, 0, sizeof other);
+            M64((uint64_t)other) = (uint64_t)vtable;
+            M64((uint64_t)obj + 0x58) = ((uint64_t)rnd(1 << 16) << 16) | (rnd(2) ? 0x10000 : 0) | (uint64_t)(rnd(8) << 1);
+            M64((uint64_t)other + 0x58) = ((uint64_t)rnd(1 << 16) << 16) | (uint64_t)(rnd(8) << 1);
+            M16((uint64_t)obj + 0x244) = (uint16_t)(rnd(3) ? 0xffff : rnd(65536));
+            M16((uint64_t)other + 0x244) = (uint16_t)(rnd(3) ? 0xffff : rnd(65536));
+            unsigned n = rnd(8);
+            M8((uint64_t)obj + 0x12a) = (uint8_t)n;
+            for (unsigned k = 0; k < 8; k++) M64((uint64_t)obj + 0x130 + 8 * k) = rnd(4) == 0 ? (uint64_t)other : 0x1000 + 8 * rnd(8);
+            call(c, 0x34dd44, (uint64_t)obj, (uint64_t)other, 0, 0);
+            call(c, 0x34dd20, (uint64_t)obj, (uint64_t)other, 0, 0);
+        }
+        /* CheckCollision on an entity standing in up to four empty sectors */
+        for (int i = 0; i < 4000; i++) {
+            int variant = i & 1;
+            uint16_t keepScan = M16(scanVar);
+            uint64_t before[2], after[2];
+            CPU t0, t1;
+            int n = variant ? (int)rnd(5) : 0; /* the plain variant needs a real model once it has a sector */
+            memset(obj, 0, sizeof obj);
+            M64((uint64_t)obj + 0x58) = (uint64_t)(rnd(2) ? 0x400 : 0) | (uint64_t)(rnd(8) << 1);
+            memset(entries, 0, sizeof entries); memset(sector, 0, sizeof sector);
+            for (int k = 0; k < n; k++) {
+                M64((uint64_t)entries[k] + 0x10) = (uint64_t)sector[k];
+                M64((uint64_t)entries[k] + 0x20) = k + 1 < n ? (uint64_t)entries[k + 1] : 0;
+            }
+            M64((uint64_t)obj + 0x118) = n ? (uint64_t)entries[0] : 0;
+            uint16_t scanStart = (uint16_t)(rnd(4) ? rnd(65534) : 0xfffe); /* 0xffff would clear the world's scan codes, and there is no world yet */
+            uint8_t saved[0x400]; memcpy(saved, obj, sizeof obj);
+            M16(scanVar) = scanStart;
+            t0 = *c; t0.x[0] = (uint64_t)obj;
+            (variant ? G_349ff0_orig : G_34a148_orig)(&t0);
+            before[0] = (uint32_t)t0.x[0]; before[1] = M64((uint64_t)obj + 0x58) | ((uint64_t)M16(scanVar) << 48);
+            memcpy(obj, saved, sizeof obj);
+            M16(scanVar) = scanStart;
+            t1 = *c; t1.x[0] = (uint64_t)obj;
+            rt_call(&t1, G_BASE + (variant ? 0x349ff0 : 0x34a148));
+            after[0] = (uint32_t)t1.x[0]; after[1] = M64((uint64_t)obj + 0x58) | ((uint64_t)M16(scanVar) << 48);
+            if (before[0] != after[0] || before[1] != after[1]) { bad++; rt_log("porttest: CheckCollision variant %d differs in round %d\n", variant, i); }
+            M16(scanVar) = keepScan;
+        }
+        rt_log("porttest: 8000 rounds of the CPhysical control ports done, CheckCollision %d differing of 4000\n", bad);
     }
     /* more CPed ports (recomp/engine/src/pedx.rs) on random peds, with fake object and stats pools */
     {

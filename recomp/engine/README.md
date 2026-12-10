@@ -365,3 +365,29 @@ Build it with `--remap-path-prefix` for the repository folder and your home fold
 - After the fix, at 30, 60 and 120 fps: no entity listed twice in the moving list, and every nearby pedestrian's animation
   advances 1.0 s per real second.
 
+## CPhysical control and collision bookkeeping (10 Dec 2026, `physics2.rs`)
+- 5 ports: `CPhysical::ProcessControl` (0x348d74), `CheckCollision` (0x34a148), `CheckCollision_SimpleCar` (0x349ff0),
+  `AddCollisionRecord` (0x34dd44) and `AddCollisionRecord_Treadable` (0x34dd20). Behaviour unchanged. Every constant (the flag
+  mask `0xfffffffdffed6fff`, the float immediates) was computed with a script from the assembly.
+- `ProcessControl`: clears the per-frame state, puts bodies that have hardly moved for 11 frames to sleep (it averages the last
+  speeds, compares the squared speed with `(timestep * 0.003)^2`, and stops them with the stop vector), then calls
+  `ApplyGravity` (still recompiled) and applies the damping `powf(damping, timestep)` (or `powf(1 - speed * damping, timestep)`
+  with 0.99 on the turn speed when the damping is 0.1 or less) to the speeds and forces. The NEON `fmla` lane operations are fused
+  multiply-adds (`fma(x, x, y * y)`).
+- `CheckCollision`: bumps the global scan code (0xffff wraps through `ClearScanCodes` to 1), clears flag 0x400, and asks each sector
+  the object is in, stopping at the first that reports a collision.
+- `AddCollisionRecord`: marks both objects, stores the time, and records the other entity (at most 7) when the object keeps
+  collision records; a kind-2 other entity is told through virtual slot 0xa0.
+- **Verification.** `ProcessControl` and `AddCollisionRecord` are shadow-verified over the fields they write; `ProcessControl` is
+  not verified when `ApplyGravity` would probe the ground under the player's vehicle (it marks entities with the scan code, which a
+  second run would see), and `AddCollisionRecord` not when the other entity is kind 2 (its virtual notice would run twice).
+  `rt/porttest.c` runs 8000 random rounds with every flag bit random (including the kind, sleep and record bits), tiny and large
+  speeds around the sleep limit, damping above and below 0.1 and stale collision lists. `CheckCollision` is compared original
+  against port on copies of the same entity: the plain variant only with no sector (it needs a real model once it has one), the
+  simple-car variant with up to four empty sectors; the 0xffff wrap is left out there because it clears the real world.
+  Mutations (plain multiply-add instead of fma, a record limit of 7 instead of 6, clearing the wrong flag) gave 135 shadow
+  mismatches and 1928 differing CheckCollision runs. Street session at 30, 60 and 120 fps: 19M, 55M and 124M verified port calls,
+  0 mismatches, no exception, no entity listed twice in the moving list.
+- Not ported: `ApplyGravity` (function-local statics with guards and a ground probe), `ProcessCollision`, the sector-list collision
+  functions, `ApplyCollision*` and `ApplySpring*`.
+
