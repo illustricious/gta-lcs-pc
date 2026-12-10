@@ -19,16 +19,21 @@ The game boots to gameplay and plays: title, legal screens, menu, new game, load
 | Input | SDL3 gamepad, keyboard and mouse camera. Bindings are editable in the menu. |
 | Menu | Host-drawn main/pause menu in `rt/frontend.c`. It uses the original fonts, sprites, sounds and actions, and shows the live map in the pause pane. |
 | Display | Windowed, borderless and exclusive modes; Alt+Enter / F11; resizable window. |
-| Rust engine ports | `recomp/engine` (no_std staticlib) replaces hooked functions. 289 of 12,760 named functions are ported (about 2.3%; game logic 262 of 4,588), shadow-verified. Count with `recomp/tools/rust_progress.py <libGame.so>`. See [recomp/engine/README.md](recomp/engine/README.md). |
-| Distribution | `LCS-PC-Setup.exe` builds the game on the player's PC from their own APKs (see [recomp/installer/README.md](recomp/installer/README.md)). |
+| Rust engine ports | `engine` (no_std staticlib) replaces hooked functions. 289 of 12,760 named functions are ported (about 2.3%; game logic 262 of 4,588), shadow-verified. Count with `tools/rust_progress.py <libGame.so>`. See [engine/README.md](engine/README.md). |
+| Distribution | `LCS-PC-Setup.exe` builds the game on the player's PC from their own APKs (see [packaging/windows/README.md](packaging/windows/README.md)). |
 
 ## Repository map
 
 | Path | Contents |
 | --- | --- |
-| `recomp/` | All port sources. See [recomp/README.md](recomp/README.md). |
-| `recomp/installer/` | `lcs_data.c` (data import over ADB / from APKs) and `lcs.iss` (Inno Setup). |
-| `recomp/entries_<P>.txt` | Indirect entry addresses found at run time, created when needed. |
+| `translator/` | The ARM64 to C translator (`lift.py`, `a64.py`, `gen_gl.py`). Generic: no game knowledge except the hook list passed to it. `entries_<P>.txt` (indirect entry addresses found at run time) goes here. |
+| `runtime/` | Generic Android-on-host runtime: ELF mapping, libc, JNI/EGL/OpenSL, presenting. Own code, no Rockstar code. |
+| `game/` | LCS-specific host code that depends on the 2.4.379 binary layout: frontend, trainer, tweaks, timing, fades, shadows, `engine_bridge.c`, `porttest.c`, `main.c`. |
+| `engine/` | The Rust rewrite (`lcs_engine`, no_std staticlib) and its prebuilt library. |
+| `tools/` | Analysis and asset tools, `worldtool` (Rust). |
+| `packaging/windows/` | `lcs_data.c` (data import over ADB / from APKs) and `lcs.iss` (Inno Setup). |
+| `docs/` | Pipeline, plans, settings. |
+| `build.py` | Build driver: lift, bind imports, compile `runtime/` + `game/` + generated C, link. |
 | `build/` | Not in git: `lcs.exe`, `SDL3.dll`, `lcs.map`, generated C in `build/recomp/`, `build/installer/`. |
 | `local/` | Not in git: your APKs (`local/apks`), their extraction (`local/extracted`), and dev saves (`local/userdata`). |
 | `.tools/` | Not in git: Python packages (`py`), SDL3 (`sdl3`). |
@@ -49,16 +54,16 @@ The game boots to gameplay and plays: title, legal screens, menu, new game, load
 
 - `--verbose` logs JNI calls and file access. `--watchdog S` prints the guest state when the game hangs.
 - Traps and host exceptions print the guest registers, the last guest function and the guest frame chain.
-- After changing `a64.py`, run `python recomp/tools/difftest.py <lib.so> build/difftest` to check the translator.
-- Unattended runs: `--size 1280 720 --frames N --press F BUTTON --shots N build/shots/x%04u.bmp`, then `python recomp/tools/bmp2png.py`. With a save present, `--press 700 0 --press 1900 0` dismisses the title and presses CONTINUE.
+- After changing `a64.py`, run `python tools/difftest.py <lib.so> build/difftest` to check the translator.
+- Unattended runs: `--size 1280 720 --frames N --press F BUTTON --shots N build/shots/x%04u.bmp`, then `python tools/bmp2png.py`. With a save present, `--press 700 0 --press 1900 0` dismisses the title and presses CONTINUE.
 - Host code that calls guest code (sounds, native buttons) must save and restore the `CPU`. A clobbered x0 crashed native menu pages.
 
 ## Rust migration state
 
-Only the game functions in `recomp/engine` are Rust. Everything else is still C:
+Only the game functions in `engine` are Rust. Everything else is still C:
 
 - **Translator:** `lift.py` and `a64.py` are Python and emit C for the whole ARM64 → x64 layer.
-- **Runtime:** `recomp/rt/*.c` (CPU state, libc/Android/JNI shims, audio, frontend, present, timing).
+- **Runtime:** `game/*.c` (CPU state, libc/Android/JNI shims, audio, frontend, present, timing).
 - **Not ported yet:** the 4 velocity (root motion) bone callbacks `0x2e97e4`, `0x2e9a88`, `0x2e9dc8`, `0x2ea0ac`. They still run as recompiled C. Porting them needs a random test with a fake clump; the flag 8 path of the bone callbacks is only exercised in play.
 - Rust ports call back into recompiled code through `guest::call` / `call_f`, so hooks still apply.
 
@@ -67,12 +72,12 @@ Only the game functions in `recomp/engine` are Rust. Everything else is still C:
 - **Rockstar gate.** By default the gate is answered as for an owner. The installer only builds from data copied from the user's own copy. `--trial` closes the gate. Nothing is verified online.
 - **Social Club.** `GameLoad` completes as an offline session.
 - **Controller always present.** The keyboard and mouse are reported as controller 0 (`setNoJoysticks(1)`), so the game uses its gamepad scheme.
-- **Draw distance is conservative.** Building LOD swaps and sector streaming stay at the original values, because raising them caused pop-in. Only vehicle and ped distances, the small-object cull fade and the far clip are scaled (see [recomp/SETTINGS.md](recomp/SETTINGS.md)). The world mesh cull fade (gDeviceDetailSettings) now scales with draw distance, so small building meshes no longer drop out; the sector-level LOD set per cell is still baked into the world data.
+- **Draw distance is conservative.** Building LOD swaps and sector streaming stay at the original values, because raising them caused pop-in. Only vehicle and ped distances, the small-object cull fade and the far clip are scaled (see [docs/SETTINGS.md](docs/SETTINGS.md)). The world mesh cull fade (gDeviceDetailSettings) now scales with draw distance, so small building meshes no longer drop out; the sector-level LOD set per cell is still baked into the world data.
 - **No game code in releases.** The installer ships sources and recompiles the player's own `libGame.so`.
 
 ## Next work
 
-**Building LOD boundary:** released in v0.3.0 as an experimental installer option; see the status in [recomp/LOD_PLAN.md](recomp/LOD_PLAN.md). Open: small trees and other detail still vanishing close by without the option (not checked with it).
+**Building LOD boundary:** released in v0.3.0 as an experimental installer option; see the status in [docs/LOD_PLAN.md](docs/LOD_PLAN.md). Open: small trees and other detail still vanishing close by without the option (not checked with it).
 
 Left open (the user chose to do these later):
 
@@ -83,7 +88,7 @@ Left open (the user chose to do these later):
 - `world_fade` stays off (see SETTINGS.md, 9 Dec).
 - `assets/flutter_assets` and `assets/dexopt` are unused (one run without them was fine); the installer could skip them.
 - Splitting the WAD into loose files: only 124 of 10,112 names are known; `mods/` already replaces entries.
-- Other roadmap items: [recomp/PLAN.md](recomp/PLAN.md). ANGLE (D3D11 and Vulkan) runs with `--angle`, with no
+- Other roadmap items: [docs/PLAN.md](docs/PLAN.md). ANGLE (D3D11 and Vulkan) runs with `--angle`, with no
   measured benefit.
 
 ## Working on this machine
@@ -94,19 +99,19 @@ Left open (the user chose to do these later):
   output, a failed build leaves the old exe):
 
 ```powershell
-$env:PYTHONPATH="$PWD\.tools\py"; $env:RUSTUP_TOOLCHAIN="stable"; python recomp\build.py --no-lift --llvm .tools\llvm-mingw-20261020-ucrt-x86_64\bin --libs build\data\lib --icon-res build\data\res
+$env:PYTHONPATH="$PWD\.tools\py"; $env:RUSTUP_TOOLCHAIN="stable"; python build.py --no-lift --llvm .tools\llvm-mingw-20261020-ucrt-x86_64\bin --libs build\data\lib --icon-res build\data\res
 ```
 
-- After changing `recomp/engine`, rebuild the committed `prebuilt/x86_64-pc-windows-gnu/liblcs_engine.a`:
+- After changing `engine`, rebuild the committed `prebuilt/x86_64-pc-windows-gnu/liblcs_engine.a`:
 
 ```powershell
-$env:CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$env:USERPROFILE=~" + [char]0x1f + "--remap-path-prefix=$PWD=."; cargo build --release --target x86_64-pc-windows-gnu --manifest-path recomp\engine\Cargo.toml --target-dir build\recomp\engine-prebuilt
+$env:CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$env:USERPROFILE=~" + [char]0x1f + "--remap-path-prefix=$PWD=."; cargo build --release --target x86_64-pc-windows-gnu --manifest-path engine\Cargo.toml --target-dir build\recomp\engine-prebuilt
 ```
 
 - **The user plays in test windows and has real saves.** Test with `--hidden` and set `LCS_USER_DIR` to a scratch
   folder holding a copy of the saves.
 - Scripted test: `build\lcs.exe --hidden --size 1280 720 --no-audio --frames N --press 700 0 --mpress 300 0
-  --teleport 1144 -600 16 0 --shots N <pattern>`, then `python -I recomp\tools\bmp2png.py file.bmp`.
+  --teleport 1144 -600 16 0 --shots N <pattern>`, then `python -I tools\bmp2png.py file.bmp`.
 - Verification: `LCS_RS_VERIFY=1` (not thread-safe: do not call ported functions from other threads),
   `LCS_PORT_TEST=1` for random-input tests.
 - `build\angle-vulkan\` holds DLLs copied from another application, for a local test only. Never ship them.
@@ -114,7 +119,7 @@ $env:CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$env:USERPROFILE=~" + [char]0x
 
 ## State at the end of the 10 December 2026 session
 
-**Rust engine** (`recomp/engine`, details and per-port notes in [recomp/engine/README.md](recomp/engine/README.md)): 289 of 12,760 named
+**Rust engine** (`engine`, details and per-port notes in [engine/README.md](engine/README.md)): 289 of 12,760 named
 functions, game logic 262 of 4,588 (5.7%). Ported this session, all behaviour-unchanged: the four velocity-extraction bone callbacks
 (`velocity.rs`), `cWorldGeom::SetLodDistance` / `IsVisible` (`worldgeom.rs`; build-time only), 17 small handling / vehicle / anim
 manager functions (`vehx.rs`, `animmgr.rs`), pool handles, sector-list scans and `RemoveRefsToEntity` (`worldq.rs`), the entity list
@@ -153,6 +158,6 @@ summed time step per element group in `RslAnimBlendElementGroupUpdateAnimations`
 **Next steps** (in this order; each is a few hundred instructions and shadow-verifiable): the `CPhysical::Apply*` group is done (`physics3.rs`, `physics4.rs`: spring collision, spring dampening, multiplayer turn force, `ApplyFriction(float, CColPoint)`); then `ApplyGravity`
 (function-local statics with guards and a ground probe, so verify only the plain path), `ProcessCollision` (1,022 instructions) and
 the sector-list collision functions (`ProcessCollisionSectorList`, 1,947). `CWorld::FindGroundZ*` and `ProcessVerticalLine*` call into
-the collision system and need a differential test with a real small world. For draw distance see [recomp/LOD_PLAN.md](recomp/LOD_PLAN.md):
+the collision system and need a differential test with a real small world. For draw distance see [docs/LOD_PLAN.md](docs/LOD_PLAN.md):
 the city is drawn from baked sectors, not through `cWorldGeom`.
 

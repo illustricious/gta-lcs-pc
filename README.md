@@ -11,7 +11,7 @@ A native Windows x64 port of **GTA: Liberty City Stories for Android (2.4.379)**
 | Release | What it is |
 | --- | --- |
 | **v0.1.0** (stable) | The pure static recompilation: every game function is the original code translated to C. It runs smoothly and is the recommended download. |
-| **v0.2.x** (experimental) | The same port plus an **engine reimplementation in progress**: some engine functions are rewritten in Rust (`recomp/engine`), currently CTimeCycle, the radar, CPad action getters and CCamera queries (about 1.6% of the game functions, see [PROGRESS.md](PROGRESS.md)). Each Rust function is checked bit for bit against the original (`LCS_RS_VERIFY=1`). It also adds the two-pane menu, per-action key bindings, a field-of-view setting and draw distance for building meshes. Expect rough edges. |
+| **v0.2.x** (experimental) | The same port plus an **engine reimplementation in progress**: some engine functions are rewritten in Rust (`engine`), currently CTimeCycle, the radar, CPad action getters and CCamera queries (about 1.6% of the game functions, see [PROGRESS.md](PROGRESS.md)). Each Rust function is checked bit for bit against the original (`LCS_RS_VERIFY=1`). It also adds the two-pane menu, per-action key bindings, a field-of-view setting and draw distance for building meshes. Expect rough edges. |
 
 **This repository contains no game code and no game data.** You need your own copy of the Android game. The installer copies the data from your copy and recompiles its code on your PC.
 
@@ -103,8 +103,8 @@ On Android, "Start New Game" asks the Rockstar SDK whether the account owns the 
 Development build, run from the repository root:
 
 ```powershell
-python -m pip install --only-binary :all: --target .tools/py -r recomp/requirements.txt
-python recomp/build.py
+python -m pip install --only-binary :all: --target .tools/py -r requirements.txt
+python build.py
 ```
 
 What you need:
@@ -115,10 +115,10 @@ What you need:
 Your extracted APKs go in `local/extracted/`:
 
 ```powershell
-python recomp/tools/extract_apks.py local/apks local/extracted
+python tools/extract_apks.py local/apks local/extracted
 ```
 
-The output is `build/lcs.exe`. The installer is described in [recomp/installer/README.md](recomp/installer/README.md).
+The output is `build/lcs.exe`. The installer is described in [packaging/windows/README.md](packaging/windows/README.md).
 
 ## Command-line options
 
@@ -141,9 +141,9 @@ The output is `build/lcs.exe`. The installer is described in [recomp/installer/R
 | File | Contents |
 | --- | --- |
 | [HANDOVER.md](HANDOVER.md) | Technical status and how the port works |
-| [recomp/README.md](recomp/README.md) | The recompilation pipeline |
-| [recomp/SETTINGS.md](recomp/SETTINGS.md) | Settings, the host menu and engine notes |
-| [recomp/PLAN.md](recomp/PLAN.md) | Roadmap |
+| [docs/PIPELINE.md](docs/PIPELINE.md) | The recompilation pipeline |
+| [docs/SETTINGS.md](docs/SETTINGS.md) | Settings, the host menu and engine notes |
+| [docs/PLAN.md](docs/PLAN.md) | Roadmap |
 | [STARTUP.md](STARTUP.md) | The Android startup sequence |
 
 ## Mods (prototype)
@@ -163,6 +163,6 @@ mods/my-cars/data/handling.cfg
 To get the original files (needs Python):
 
 ```powershell
-python recomp/tools/wad.py list <data_main.wad> <libGame.so>
-python recomp/tools/wad.py extract <data_main.wad> mods/my-mod data/handling.cfg
+python tools/wad.py list <data_main.wad> <libGame.so>
+python tools/wad.py extract <data_main.wad> mods/my-mod data/handling.cfg
 ```

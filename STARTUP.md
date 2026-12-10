@@ -60,7 +60,7 @@ The activity events record neither the Flutter screen's content, nor authenticat
 All of the above now runs as recompiled original code:
 - `JNI_OnLoad`, `InitGame`, states 0–9 of `OS_ApplicationTick`, the frontend and gameplay.
 
-The Java side is replaced by service contracts in [recomp/rt/rt_android.c](recomp/rt/rt_android.c) and the call order in [recomp/rt/main.c](recomp/rt/main.c):
+The Java side is replaced by service contracts in [runtime/rt_android.c](runtime/rt_android.c) and the call order in [game/main.c](game/main.c):
 
 - `GameLoad` completes as an offline session; `GameLoaded` arrives on the next frame.
 - `PlayVideo` reports that it has already finished (`isVideoPlaying` = false).

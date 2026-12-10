@@ -3,7 +3,7 @@
 /build/
 __pycache__/
 # made from the APK launcher icon (Rockstar artwork)
-/recomp/res/lcs.ico
+/game/res/lcs.ico
 # personal settings
 /lcs.ini
-/recomp/engine/target/
+/engine/target/
