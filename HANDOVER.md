@@ -1,6 +1,6 @@
 # Handover: GTA LCS Android → Windows x64 (static recompilation)
 
-Updated 9 December 2026.
+Updated 10 December 2026.
 
 - **Target:** `com.rockstargames.gtalcs` 2.4.379 (versionCode 4256228), ARM64.
 - **Platform:** Windows 10/11 x64.
@@ -19,7 +19,7 @@ The game boots to gameplay and plays: title, legal screens, menu, new game, load
 | Input | SDL3 gamepad, keyboard and mouse camera. Bindings are editable in the menu. |
 | Menu | Host-drawn main/pause menu in `rt/frontend.c`. It uses the original fonts, sprites, sounds and actions, and shows the live map in the pause pane. |
 | Display | Windowed, borderless and exclusive modes; Alt+Enter / F11; resizable window. |
-| Rust engine ports | `recomp/engine` (no_std staticlib) replaces hooked functions. 289 of 12,760 named functions are ported (about 2.3%; game logic 238 of 4,588), shadow-verified. Count with `recomp/tools/rust_progress.py <libGame.so>`. See [recomp/engine/README.md](recomp/engine/README.md). |
+| Rust engine ports | `recomp/engine` (no_std staticlib) replaces hooked functions. 289 of 12,760 named functions are ported (about 2.3%; game logic 262 of 4,588), shadow-verified. Count with `recomp/tools/rust_progress.py <libGame.so>`. See [recomp/engine/README.md](recomp/engine/README.md). |
 | Distribution | `LCS-PC-Setup.exe` builds the game on the player's PC from their own APKs (see [recomp/installer/README.md](recomp/installer/README.md)). |
 
 ## Repository map
@@ -111,3 +111,49 @@ $env:CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$env:USERPROFILE=~" + [char]0x
   `LCS_PORT_TEST=1` for random-input tests.
 - `build\angle-vulkan\` holds DLLs copied from another application, for a local test only. Never ship them.
 - The user writes casual Indonesian.
+
+## State at the end of the 10 December 2026 session
+
+**Rust engine** (`recomp/engine`, details and per-port notes in [recomp/engine/README.md](recomp/engine/README.md)): 289 of 12,760 named
+functions, game logic 262 of 4,588 (5.7%). Ported this session, all behaviour-unchanged: the four velocity-extraction bone callbacks
+(`velocity.rs`), `cWorldGeom::SetLodDistance` / `IsVisible` (`worldgeom.rs`; build-time only), 17 small handling / vehicle / anim
+manager functions (`vehx.rs`, `animmgr.rs`), pool handles, sector-list scans and `RemoveRefsToEntity` (`worldq.rs`), the entity list
+chain `CWorld::Add/Remove`, `CEntity::Add/Remove`, `CPhysical::Add/Remove` helpers and the moving list (`worldadd.rs`), and
+`CPhysical::ProcessControl`, `CheckCollision` and `AddCollisionRecord` (`physics2.rs`).
+
+**Bug found and fixed (important to remember).** `CWorld::Remove` used a hand-reduced mask (`0x1fff00000800` instead of
+`0x100000000800`), so some entities stayed in the moving list and were processed twice per frame after their pool slot was reused:
+NPC animations ran 2x, carjacked drivers left the car early, cars and helicopters lunged. It was independent of the frame rate.
+See the "Fix: pedestrians processed twice" section in the engine README. Commits before `b5ad504` have this bug; the installer must
+be rebuilt from `b5ad504` or later.
+
+**Ways to verify a port** (use them in this order):
+1. Shadow verification (`LCS_RS_VERIFY=1`): the port also runs the original and the results and written regions are compared.
+   Only for functions whose effects can be undone (no pool allocation, no scan codes, no virtual calls twice).
+2. Differential test in `rt/porttest.c` (`LCS_PORT_TEST=1`): original on one copy of a random world, port on another copy, whole
+   arena compared. Used for the list ports (pool nodes) and `CheckCollision`. A virtual call can be replaced by `rt_thunk(host_fn)`.
+3. A mutation check: break a condition on purpose and require the test to fail. Twice a test passed with a wrong port because the
+   random generator never drew the bits the code looks at (flags 32-43): **draw every bit**, and **compute immediates with a
+   script** (`python -c "print(hex(a & b))"`), never by hand.
+4. A scripted street session at 30, 60 and 120 fps (`--set fps_cap N`) with `--verbose`; look at "engine: verified N calls, 0
+   mismatches", no `HOST EXCEPTION`, and `movlist: ... 0 entities listed again`.
+
+**Diagnostics added** (`--verbose`, rt/tweaks.c): `movlist:` (nodes in the moving list and entities listed more than once) and
+`crowd:` (real speed of nearby cars and pedestrians, units per real second). To find who calls something twice, count calls and
+summed time step per element group in `RslAnimBlendElementGroupUpdateAnimations`, or bypass a port at run time and compare.
+
+**Known issues and notes**
+- The frame rate menu (Settings, Graphics, Frame Rate) offers 30, 60 and 120. It existed from the first commit.
+- The host sometimes fails at start-up with "cannot map libopenal.so at its link base 0x210000000" (seen about four times, never twice
+  in a row; starting again works). Not investigated; it could matter for other people's PCs.
+- Not yet checked by a human: the installer built from `b5ad504` end to end on a clean PC, and carjacking / helicopters after the
+  moving-list fix. Long sessions and missions have only had scripted testing.
+- `rt/porttest.c`, `lift.py` and the other working files may show LF/CRLF warnings from git; harmless.
+
+**Next steps** (in this order; each is a few hundred instructions and shadow-verifiable): `CPhysical::ApplyTurnForceMultiplayer`,
+`ApplySpringCollision`, `ApplySpringCollisionAlt`, `ApplySpringDampening`, `ApplyFriction(float, CColPoint)`; then `ApplyGravity`
+(function-local statics with guards and a ground probe, so verify only the plain path), `ProcessCollision` (1,022 instructions) and
+the sector-list collision functions (`ProcessCollisionSectorList`, 1,947). `CWorld::FindGroundZ*` and `ProcessVerticalLine*` call into
+the collision system and need a differential test with a real small world. For draw distance see [recomp/LOD_PLAN.md](recomp/LOD_PLAN.md):
+the city is drawn from baked sectors, not through `cWorldGeom`.
+
