@@ -1,19 +1,53 @@
 # GTA: Liberty City Stories PC (static recompilation)
 
-A native Windows x64 port of **GTA: Liberty City Stories for Android (2.4.379)**. The port is a static recompilation, so nothing is emulated and nothing is rewritten:
+A native Windows x64 port of **GTA: Liberty City Stories for Android (2.4.379)**. It starts as a static recompilation and is being rewritten in Rust, one function at a time:
 
-- The game's own ARM64 libraries (`libGame.so`, `libopenal.so`, `libVendor_mpg123.so`) are translated to C and compiled for x64.
-- There is no emulator, interpreter, or rewritten engine. All game logic and rendering is the original code.
-- Only the operating-system services are written for Windows: files, threads, JNI, window, OpenGL ES, audio and input.
+- The game's own ARM64 libraries (`libGame.so`, `libopenal.so`, `libVendor_mpg123.so`) are translated to C and compiled for x64. There is no emulator or interpreter.
+- Functions are then replaced by Rust in `engine/`. Whatever is not rewritten yet still runs as the original code.
+- The operating-system services are written for Windows: files, threads, JNI, window, OpenGL ES, audio and input.
 
 ## Versions
 
 | Release | What it is |
 | --- | --- |
-| **v0.1.0** (stable) | The pure static recompilation: every game function is the original code translated to C. It runs smoothly and is the recommended download. |
+| **v0.1.0** (stable) | The pure static recompilation: every game function is the original code translated to C. It runs smoothly; take it if you want the plain original code. |
+| **v0.3.0** (experimental, default download) | v0.2.x plus detailed buildings farther away (optional), loose-file mods, a single merged APK install and more Rust ports. |
 | **v0.2.x** (experimental) | The same port plus an **engine reimplementation in progress**: some engine functions are rewritten in Rust (`engine`), currently CTimeCycle, the radar, CPad action getters and CCamera queries (about 1.6% of the game functions, see [PROGRESS.md](PROGRESS.md)). Each Rust function is checked bit for bit against the original (`LCS_RS_VERIFY=1`). It also adds the two-pane menu, per-action key bindings, a field-of-view setting and draw distance for building meshes. Expect rough edges. |
 
 **This repository contains no game code and no game data.** You need your own copy of the Android game. The installer copies the data from your copy and recompiles its code on your PC.
+
+## Rewrite to Rust
+
+The long-term goal is an engine of our own, so that less and less of the translated original is needed. Hehe, it is a long road.
+
+**Where `main` is now** (details in [engine/README.md](engine/README.md)):
+
+| | Rewritten | Total |
+| --- | --- | --- |
+| Game logic functions | 267 (5.8%) | 4,588 |
+| All named functions (including RenderWare and libraries) | 294 (2.3%) | 12,760 |
+
+**How a function gets replaced.** Its address goes into `game/patches.toml`, the translated original is renamed `_orig`, and the Rust version takes its name. It is checked against the original by running both (`LCS_RS_VERIFY=1`) and by random-input tests that are themselves checked with deliberate mistakes.
+
+**Roadmap**
+
+1. Physics: gravity, `ProcessCollision`, the sector-list collision functions, then line and ground tests.
+2. The rest of the game logic: peds, vehicles, world, camera, scripts.
+3. Separate the engine from guest memory: a pure Rust core with its own types, plus an adapter to the original layout.
+4. The renderer and other library code, last.
+5. Other platforms: Linux (deb, rpm, Flatpak), macOS (Intel and Apple Silicon) and FreeBSD. The platform layer has started (`runtime/platform/`); only Windows works today.
+
+Even with everything rewritten, you still need your own copy of the game: models, textures, audio and mission scripts come from it.
+
+## Source layout
+
+| Folder | Contents |
+| --- | --- |
+| `translator/` | ARM64 to C translator, no game knowledge |
+| `runtime/` | Android-on-host runtime; `platform/` holds the OS calls |
+| `game/` | Host code tied to the 2.4.379 binary, and `patches.toml` |
+| `engine/` | The Rust rewrite |
+| `tools/`, `packaging/`, `docs/` | Analysis and asset tools, installer, documents |
 
 ## Install
 
