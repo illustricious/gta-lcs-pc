@@ -67,6 +67,24 @@ static void callv(CPU *c, uint64_t entry, const uint64_t *x, int n, float s0) {
     *c = keep;
 }
 
+/* CWorld::ProcessLineOfSight: passed through, except while the gravity test fakes its answer (the world is not loaded
+ * at start-up, so no real probe could hit anything) */
+extern void G_3749dc_orig(CPU *c);
+static int los_fake, los_hit;
+static float los_normal[3];
+void G_3749dc(CPU *c) {
+    if (!los_fake) { G_3749dc_orig(c); return; }
+    /* the answer depends on the arguments, so that a wrong end point, flag or initial col point shows up */
+    const float *from = (const float *)c->x[0], *to = (const float *)c->x[1];
+    float *col = (float *)c->x[2];
+    int bad = (c->x[4] & 0xff) != 1 || ((c->x[5] | c->x[6] | c->x[7]) & 0xff) != 0;
+    for (int k = 0; k < 5; k++) bad |= M8(c->x[31] + 8 * k) != 0;
+    float off = col[3] + col[8] - 2.0f + (float)bad;
+    if (los_hit)
+        for (int k = 0; k < 3; k++) col[5 + k] = los_normal[k] + 0.1f * (to[k] - from[k]) + off;
+    c->x[0] = (uint64_t)los_hit;
+}
+
 /* stands in for the entity's virtual GetBoundRect: four floats stored in the test entity */
 static void test_bound_rect(CPU *c) {
     for (int i = 0; i < 4; i++) {
@@ -237,6 +255,31 @@ void port_test(CPU *c) {
                 for (int k = 0x90; k < 0xd0; k += 4) MF32((uint64_t)ped + k) = pick(-6.0f, 6.0f) * (rnd(3) == 0 ? 0.02f : 1.0f);
                 if (rnd(3) == 0) MF32((uint64_t)ped + 0xf0) = frnd(0.5f, 4.0f);
                 callx(c, 0x350e70, (uint64_t)ped, (uint64_t)colp, 0, 0, 0, 0, pick(-1.0f, 2.0f));
+            }
+            /* ApplyGravity (physics5.rs): plain fall, and the gravity cheat with a faked ground probe */
+            {
+                static uint8_t driver[0x800];
+                uint8_t *cheat = (uint8_t *)M64(G_BASE + 0x7f9b20), cheatkeep = *cheat;
+                uint64_t slot = M64(G_BASE + 0x7f9120) + 0x1a0 * (uint64_t)M8(M64(G_BASE + 0x7f9118)), slotkeep = M64(slot);
+                float *up = (float *)(G_BASE + 0x85543c), upkeep[3] = {up[0], up[1], up[2]};
+                uint64_t g1 = M64(G_BASE + 0x855448), g2 = M64(G_BASE + 0x855450);
+                M16((uint64_t)ped + 0x182) = (uint16_t)rnd(0x10000);
+                for (int k = 0; k < 4; k++) MF32((uint64_t)ped + 0x30 + 4 * k) = pick(-1.0f, 1.0f);
+                *cheat = (uint8_t)rnd(3);
+                M64(slot) = rnd(8) ? (uint64_t)driver : 0;
+                M8((uint64_t)driver + 0x618) = (uint8_t)(rnd(8) != 0);
+                M64((uint64_t)driver + 0x610) = rnd(4) ? (uint64_t)ped : 1;
+                for (int k = 0; k < 3; k++) { up[k] = pick(-1.0f, 1.0f); los_normal[k] = pick(-1.0f, 1.0f); }
+                if (!rnd(4)) M64(G_BASE + 0x855448) = 0; /* the statics not yet constructed */
+                if (!rnd(4)) M64(G_BASE + 0x855450) = 0;
+                *tsp = rnd(4) ? frnd(0.02f, 2.5f) : frnd(0.0f, 0.12f);
+                los_hit = (int)rnd(2);
+                los_fake = 1;
+                call(c, 0x348810, (uint64_t)ped, 0, 0, 0);
+                los_fake = 0;
+                *cheat = cheatkeep; M64(slot) = slotkeep;
+                up[0] = upkeep[0]; up[1] = upkeep[1]; up[2] = upkeep[2];
+                M64(G_BASE + 0x855448) = g1; M64(G_BASE + 0x855450) = g2;
             }
             *tsp = tskeep;
             *c = keep;

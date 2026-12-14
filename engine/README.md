@@ -119,6 +119,7 @@ Set `LCS_RS_VERIFY=1` to check the ports.
 | `CPhysical::ApplyFriction`, `ApplyAirResistance`, `GetSpeed`, `GetHasCollidedWith`, friction and `CVector` forms of the forces | 0x348afc, 0x348b4c, 0x34a078, 0x34de44, 0x348c4c, 0x348c80, 0x34e374, 0x34e3d8, 0x350064 | port test only |
 | `CPhysical::ApplyTurnForceMultiplayer`, `ApplySpringCollision`, `ApplySpringCollisionAlt`, `ApplySpringDampening` (`physics3.rs`) | 0x348688, 0x3506fc, 0x3508d0, 0x350af0 | ✓ shadow + random test, 14 mutations caught |
 | `CPhysical::ApplyFriction(float, CColPoint&)` (`physics4.rs`) | 0x350e70 | ✓ except the spark path (see below) |
+| `CPhysical::ApplyGravity` (`physics5.rs`), including the gravity cheat | 0x348810 | ✓ shadow + random test with a faked ground probe, 13 mutations caught; the cheat path has not run in a real world |
 | `CEntity::GetBoundCentre` | 0x3ed78c | not exercised |
 
 The scripted run for these reached a Portland street with traffic (`--teleport 1144 -600 16 0`): 37,891,951 verified calls, 0 mismatches (8 Dec 2026). Reference lists longer than 19 entries are not verified.
