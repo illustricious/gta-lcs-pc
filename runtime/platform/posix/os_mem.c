@@ -1,4 +1,4 @@
-/* Memory for the runtime on Linux, macOS and FreeBSD. Not built or tested yet: build.py only targets Windows. */
+/* Memory for the runtime on Linux, macOS and FreeBSD. Cross-compiles with zig cc (test: platform/test_os.c), not run yet. */
 #define _DEFAULT_SOURCE
 #include "platform/os.h"
 #include <errno.h>
