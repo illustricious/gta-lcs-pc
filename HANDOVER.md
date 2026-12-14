@@ -19,7 +19,7 @@ The game boots to gameplay and plays: title, legal screens, menu, new game, load
 | Input | SDL3 gamepad, keyboard and mouse camera. Bindings are editable in the menu. |
 | Menu | Host-drawn main/pause menu in `rt/frontend.c`. It uses the original fonts, sprites, sounds and actions, and shows the live map in the pause pane. |
 | Display | Windowed, borderless and exclusive modes; Alt+Enter / F11; resizable window. |
-| Rust engine ports | `engine` (no_std staticlib) replaces hooked functions. 295 of 12,760 named functions are ported (about 2.3%; game logic 268 of 4,588), shadow-verified. Count with `tools/rust_progress.py <libGame.so>`. See [engine/README.md](engine/README.md). |
+| Rust engine ports | `engine` (no_std staticlib) replaces hooked functions. 296 of 12,760 named functions are ported (about 2.3%; game logic 269 of 4,588), shadow-verified. Count with `tools/rust_progress.py <libGame.so>`. See [engine/README.md](engine/README.md). |
 | Distribution | `LCS-PC-Setup.exe` builds the game on the player's PC from their own APKs (see [packaging/windows/README.md](packaging/windows/README.md)). |
 
 ## Repository map
@@ -155,7 +155,7 @@ summed time step per element group in `RslAnimBlendElementGroupUpdateAnimations`
   moving-list fix. Long sessions and missions have only had scripted testing.
 - `rt/porttest.c`, `lift.py` and the other working files may show LF/CRLF warnings from git; harmless.
 
-**Next steps** (in this order; each is a few hundred instructions and shadow-verifiable): the `CPhysical::Apply*` group is done (`physics3.rs`, `physics4.rs`: spring collision, spring dampening, multiplayer turn force, `ApplyFriction(float, CColPoint)`); `ApplyGravity` too (`physics5.rs`). Next: `ProcessCollision` (1,022 instructions) and
+**Next steps** (in this order; each is a few hundred instructions and shadow-verifiable): the `CPhysical::Apply*` group is done (`physics3.rs`, `physics4.rs`: spring collision, spring dampening, multiplayer turn force, `ApplyFriction(float, CColPoint)`); `ApplyGravity` too (`physics5.rs`). `ProcessCollision` too (`physics6.rs`). Next:
 the sector-list collision functions (`ProcessCollisionSectorList`, 1,947). `CWorld::FindGroundZ*` and `ProcessVerticalLine*` call into
 the collision system and need a differential test with a real small world. For draw distance see [docs/LOD_PLAN.md](docs/LOD_PLAN.md):
 the city is drawn from baked sectors, not through `cWorldGeom`.

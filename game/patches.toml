@@ -5,6 +5,8 @@
 # Functions replaced by host code (engine/ Rust ports and game/ C hooks): the recompiled body becomes <entry>_orig,
 # calls and dispatch tables keep the public entry name.
 hooks = [
+    # CPhysical::ProcessCollision (engine/src/physics6.rs); its callees pass through for the test (game/porttest.c)
+    0x348ff8, 0x34a278, 0x34c0e4, 0x347e48, 0x3b75c8,
     # CPhysical::ApplyGravity (engine/src/physics5.rs); CWorld::ProcessLineOfSight passes through (game/porttest.c)
     0x348810, 0x3749dc,
     0x370b30, 0x527bf4, 0x41e0cc, 0x48ca2c, 0x4106e8,

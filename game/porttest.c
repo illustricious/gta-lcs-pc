@@ -85,6 +85,173 @@ void G_3749dc(CPU *c) {
     c->x[0] = (uint64_t)los_hit;
 }
 
+/* CPhysical::ProcessCollision (engine/src/physics6.rs): its callees are replaced while the test runs. Each call is folded
+ * into a trace with the state of the object, the time step and the scan code at that moment. */
+static struct { int on; uint32_t script; int calls, ran[8]; uint64_t trace; uint8_t *obj; } pc;
+static uint32_t pc_note(int what, uint64_t arg) {
+    uint64_t h = pc.trace ^ (uint64_t)what ^ (arg << 8);
+    for (int k = 0; k < 0x800; k += 8) h = (h ^ M64((uint64_t)pc.obj + k)) * 0x100000001b3ull;
+    h = (h ^ M32(M64(G_BASE + 0x7f91e8)) ^ ((uint64_t)M16(M64(G_BASE + 0x7f9e10)) << 32)) * 0x100000001b3ull;
+    pc.trace = h;
+    pc.calls++;
+    pc.ran[what]++;
+    pc.script = pc.script * 1664525u + 1013904223u;
+    return pc.script >> 29; /* 0..7 */
+}
+extern void G_34a278_orig(CPU *c), G_34c0e4_orig(CPU *c), G_347e48_orig(CPU *c), G_3b75c8_orig(CPU *c);
+void G_34a278(CPU *c) {
+    if (!pc.on) { G_34a278_orig(c); return; }
+    uint64_t p = c->x[0];
+    uint32_t r = pc_note(1, c->x[1]);
+    /* a real collision moves the entity and changes its speeds: the port must keep or undo exactly what the original does */
+    MF32(p + 0x48) += 0.25f * (float)(r & 3);
+    MF32(p + 0x90 + 4 * (r % 3)) *= 0.5f;
+    MF32(p + 0xa0 + 4 * (r % 3)) += 0.01f;
+    if (r == 3) M64(p + 0x58) ^= 0x600;
+    c->x[0] = r == 0;
+}
+void G_34c0e4(CPU *c) {
+    if (!pc.on) { G_34c0e4_orig(c); return; }
+    c->x[0] = pc_note(2, c->x[1]) < 2;
+}
+void G_347e48(CPU *c) {
+    if (!pc.on) { G_347e48_orig(c); return; }
+    pc_note(3, 0);
+}
+void G_3b75c8(CPU *c) {
+    if (!pc.on) { G_3b75c8_orig(c); return; }
+    pc_note(4, 0);
+}
+/* vtable slots 0xa0 and 0xa8: move by the speeds over the current time step */
+static void pc_move(CPU *c) {
+    uint64_t p = c->x[0];
+    pc_note(5, 0);
+    float ts = MF32(M64(G_BASE + 0x7f91e8));
+    for (int k = 0; k < 3; k++) MF32(p + 0x40 + 4 * k) += ts * MF32(p + 0x90 + 4 * k);
+}
+static void pc_turn(CPU *c) {
+    uint64_t p = c->x[0];
+    pc_note(6, 0);
+    float ts = MF32(M64(G_BASE + 0x7f91e8));
+    for (int k = 0; k < 8; k++) MF32(p + 0x10 + 4 * k) += 0.05f * ts * MF32(p + 0xa0 + 4 * (k % 3));
+}
+
+static float pc_speed(void) {
+    static const float mags[] = {0.0f, 0.0f, 0.002f, 0.02f, 0.1f, 0.3f, 1.0f, 4.0f};
+    return mags[rnd(8)] * frnd(-1.0f, 1.0f);
+}
+
+static void process_collision_test(CPU *c) {
+    extern void G_348ff8_orig(CPU *);
+    static uint8_t obj[0x800], start[0x800], theirs[0x800], rsl[0x40], rsl_theirs[0x40], col[0x40], info[0x40],
+        handling[0x100], nodes[3][0x28], vtable[0x100];
+    static uint64_t table[4];
+    uint64_t tableVar = M64(G_BASE + 0x7f8fb0), keepTable = M64(tableVar);
+    uint64_t tsVar = M64(G_BASE + 0x7f91e8), scanVar = M64(G_BASE + 0x7f9e10);
+    float keepTs = MF32(tsVar), *ped_scale = (float *)M64(G_BASE + 0x7f9e18), *car_scale = (float *)M64(G_BASE + 0x7f9e20);
+    float keepPed = *ped_scale, keepCar = *car_scale;
+    uint16_t keepScan = M16(scanVar);
+    M64((uint64_t)vtable + 0xa0) = rt_thunk(pc_move, "pc_move");
+    M64((uint64_t)vtable + 0xa8) = rt_thunk(pc_turn, "pc_turn");
+    M64((uint64_t)info + 0x30) = (uint64_t)col;
+    for (int k = 0; k < 4; k++) table[k] = (uint64_t)info;
+    M64(tableVar) = (uint64_t)table;
+    int bad = 0, rounds = 20000;
+    memset(&pc, 0, sizeof pc);
+    pc.obj = obj;
+    for (int i = 0; i < rounds; i++) {
+        memset(obj, 0, sizeof obj);
+        M64((uint64_t)obj) = (uint64_t)vtable;
+        for (int k = 0x10; k < 0x50; k += 4) MF32((uint64_t)obj + k) = frnd(-1.0f, 1.0f);
+        M64((uint64_t)obj + 0x50) = rnd(2) ? (uint64_t)rsl : 0;
+        uint64_t flags = ((uint64_t)rnd(1 << 16) << 48) | ((uint64_t)rnd(1 << 16) << 32) | ((uint64_t)rnd(1 << 16) << 16) | rnd(1 << 16);
+        static const uint64_t types[] = {2, 4, 4, 4, 6, 6, 8, 8, 0xc};
+        static const uint64_t status[] = {0, 0, 0x10, 0x20, 0x30, 0x1f0};
+        flags = (flags & ~0x3feull) | types[rnd(9)] | status[rnd(6)] | (rnd(8) ? 0x200 : 0);
+        M64((uint64_t)obj + 0x58) = flags;
+        for (int k = 0x90; k < 0xd0; k += 4) MF32((uint64_t)obj + k) = pc_speed();
+        if (!rnd(5)) for (int k = 0x90; k < 0xac; k += 4) MF32((uint64_t)obj + k) = 0.0f;
+        if (!rnd(3)) MF32((uint64_t)obj + 0x98) = 0.0f;
+        M16((uint64_t)obj + 0x7c) = (uint16_t)rnd(4);
+        MF32((uint64_t)obj + 0x100) = frnd(0.0f, 2.0f);
+        int n = (int)rnd(4);
+        M64((uint64_t)obj + 0x118) = n ? (uint64_t)nodes[0] : 0;
+        for (int k = 0; k < n; k++) {
+            M64((uint64_t)nodes[k] + 0x10) = 100 + k;
+            M64((uint64_t)nodes[k] + 0x20) = k + 1 < n ? (uint64_t)nodes[k + 1] : 0;
+        }
+        M16((uint64_t)obj + 0x182) = (uint16_t)(rnd(65536) | (rnd(8) ? 0x200 : 0));
+        M64((uint64_t)obj + 0x188) = (uint64_t)handling;
+        M64((uint64_t)obj + 0x1c0) = rnd(4);
+        M8((uint64_t)obj + 0x1f4) = (uint8_t)(rnd(2) ? 3 : rnd(5));
+        M8((uint64_t)obj + 0x201) = (uint8_t)rnd(7);
+        M8((uint64_t)obj + 0x2cd) = (uint8_t)rnd(2);
+        M16((uint64_t)obj + 0x2d2) = (uint16_t)rnd(65536);
+        M32((uint64_t)obj + 0x3a8) = rnd(3) == 0 ? 5 : rnd(2) ? 0 : 3;
+        M64((uint64_t)obj + 0x5d8) = rnd(2);
+        M32((uint64_t)obj + 0x650) = rnd(2); /* 0: the player */
+        M16((uint64_t)handling + 0xce) = (uint16_t)(rnd(2) ? 1 : rnd(16)); /* 1: the appearance that counts 1.5 times */
+        for (int k = 0; k < 3; k++) {
+            MF32((uint64_t)col + 0x10 + 4 * k) = -frnd(0.1f, 3.0f);
+            MF32((uint64_t)col + 0x20 + 4 * k) = frnd(0.1f, 3.0f);
+        }
+        for (int k = 0; k < 0x40; k += 4) MF32((uint64_t)rsl + k) = frnd(-1.0f, 1.0f);
+        float ts = rnd(6) ? frnd(0.2f, 3.0f) : frnd(0.0f, 0.2f);
+        *ped_scale = frnd(0.5f, 2.0f);
+        *car_scale = frnd(0.5f, 2.0f);
+        /* not 0xffff: ClearScanCodes walks the pools, which do not exist yet at start-up */
+        uint16_t scan = (uint16_t)rnd(1000);
+        uint32_t script = (uint32_t)rnd(1u << 30);
+        memcpy(start, obj, sizeof obj);
+        uint8_t rsl_start[0x40];
+        memcpy(rsl_start, rsl, sizeof rsl);
+
+        uint64_t trace[2];
+        uint32_t ts_after[2];
+        uint16_t scan_after[2];
+        int calls[2];
+        for (int side = 0; side < 2; side++) {
+            memcpy(obj, start, sizeof obj);
+            memcpy(rsl, rsl_start, sizeof rsl);
+            MF32(tsVar) = ts;
+            M16(scanVar) = scan;
+            pc.script = script;
+            pc.trace = 0;
+            pc.calls = 0;
+            pc.on = 1;
+            CPU t = *c;
+            t.x[0] = (uint64_t)obj;
+            if (side == 0) G_348ff8_orig(&t);
+            else rt_call(&t, G_BASE + 0x348ff8);
+            pc.on = 0;
+            trace[side] = pc.trace;
+            calls[side] = pc.calls;
+            ts_after[side] = M32(tsVar);
+            scan_after[side] = M16(scanVar);
+            if (side == 0) {
+                memcpy(theirs, obj, sizeof obj);
+                memcpy(rsl_theirs, rsl, sizeof rsl);
+            }
+        }
+        if (trace[0] != trace[1] || calls[0] != calls[1] || ts_after[0] != ts_after[1] || scan_after[0] != scan_after[1] ||
+            memcmp(obj, theirs, sizeof obj) || memcmp(rsl, rsl_theirs, sizeof rsl)) {
+            if (bad++ < 5) {
+                int at = 0;
+                while (at < 0x800 && obj[at] == theirs[at]) at++;
+                rt_log("porttest: ProcessCollision differs in round %d (type %d, calls %d/%d, first byte 0x%x)\n", i,
+                       (int)(flags & 0xe), calls[0], calls[1], at);
+            }
+        }
+    }
+    M64(tableVar) = keepTable;
+    MF32(tsVar) = keepTs;
+    *ped_scale = keepPed;
+    *car_scale = keepCar;
+    M16(scanVar) = keepScan;
+    rt_log("porttest: ProcessCollision, %d differing of %d rounds (calls: list %d, simple %d, relink %d, wake %d, move %d, turn %d)\n",
+           bad, rounds, pc.ran[1], pc.ran[2], pc.ran[3], pc.ran[4], pc.ran[5], pc.ran[6]);
+}
+
 /* stands in for the entity's virtual GetBoundRect: four floats stored in the test entity */
 static void test_bound_rect(CPU *c) {
     for (int i = 0; i < 4; i++) {
@@ -912,6 +1079,7 @@ void port_test(CPU *c) {
         }
         rt_log("porttest: 8000 rounds of the CPhysical control ports done, CheckCollision %d differing of 4000\n", bad);
     }
+    process_collision_test(c);
     /* more CPed ports (engine/src/pedx.rs) on random peds, with fake object and stats pools */
     {
         static uint8_t ped[0xe00], veh[0x400], other[0x400], matrix[0x80], pos[16], mate[0x900], ent[0x400], objects[8 * 0x270], oflags[8];

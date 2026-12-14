@@ -143,7 +143,7 @@ unsafe fn air_resistance(c: *mut Cpu, p: u64) {
 }
 
 /// Velocity of the point at `point`: turn x point + move, friction speeds included.
-unsafe fn get_speed(p: u64, point: u64, out: u64) {
+pub(crate) unsafe fn get_speed(p: u64, point: u64, out: u64) {
     let t: [f32; 3] = load(p + 0xa0);
     let ft: [f32; 3] = load(p + 0xc0);
     let turn = [t[0] + ft[0], t[1] + ft[1], t[2] + ft[2], 1.0];
@@ -186,7 +186,7 @@ unsafe fn has_collided_with(p: u64, other: u64) -> bool {
     (0..r8(p + 0x12a) as u64).any(|i| r64(p + 0x130 + 8 * i) == other)
 }
 
-unsafe fn col_model(c: *mut Cpu, entity: u64) -> u64 {
+pub(crate) unsafe fn col_model(c: *mut Cpu, entity: u64) -> u64 {
     let index = ri16(entity + 0x7c) as i64;
     let info = r64(r64(got(GOT_MODEL_INFO)).wrapping_add((index * 8) as u64));
     call(c, GET_COL_MODEL, &[info]).0

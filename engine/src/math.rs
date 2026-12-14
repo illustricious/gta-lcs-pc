@@ -52,7 +52,7 @@ pub(crate) unsafe fn store(p: u64, v: &[f32]) {
 }
 
 /// CMatrix::UpdateRSL: copy into the attached RslMatrix, if there is one.
-unsafe fn update_rsl(m: u64) {
+pub(crate) unsafe fn update_rsl(m: u64) {
     if r64(m + 0x40) == 0 {
         return;
     }
