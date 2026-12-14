@@ -18,7 +18,7 @@ A native Windows x64 port of **GTA: Liberty City Stories for Android (2.4.379)**
 
 ## Rewrite to Rust
 
-The long-term goal is an engine of our own, so that less and less of the translated original is needed. Hehe, it is a long road.
+The long-term goal is an engine of our own, so that less and less of the translated original is needed.
 
 **Where `main` is now** (details in [engine/README.md](engine/README.md)):
 
