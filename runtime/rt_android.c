@@ -350,7 +350,6 @@ static void init_jni(void) {
 
 /* ------------------------------------------------------------ assets */
 
-#include "mods.h"
 
 typedef struct Asset { FILE *f; int64_t size; struct Mods *mods; } Asset;
 

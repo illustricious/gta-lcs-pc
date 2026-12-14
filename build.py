@@ -20,7 +20,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 RUNTIME = ROOT / 'runtime'  # generic Android-on-host runtime
 GAME = ROOT / 'game'  # LCS-specific host code (needs the 2.4.379 binary layout)
-RT_DIRS = [RUNTIME, GAME]
+PLATFORM = RUNTIME / 'platform' / ('win' if os.name == 'nt' else 'posix')
+RT_DIRS = [RUNTIME, PLATFORM, GAME]
 OUT = ROOT / 'build' / 'recomp'
 LIBS = ROOT / 'local' / 'extracted' / 'split_config.arm64_v8a' / 'lib' / 'arm64-v8a'
 LLVM = Path(r'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\Llvm\x64\bin')
@@ -38,7 +39,7 @@ MODULES = [
     ('G', 'libGame.so', 0x200000000),
 ]
 CFLAGS = ['-march=haswell', '-ffp-contract=off', '-fno-strict-aliasing', '-fwrapv', '-w', '-fno-stack-protector',
-          '-I', str(RUNTIME), '-I', str(GAME), '-I', str(SDL / 'include')]
+          '-I', str(RUNTIME), '-I', str(SDL / 'include')]
 
 
 def run(cmd, **kw):
@@ -118,7 +119,8 @@ def compile_all(jobs, opt):
         sources += [(s, ['-I', str(d)]) for s in sorted(d.glob('*.c'))]
     sources += [(OUT / 'glue.c', []), (OUT / 'gl_shims.c', [])]
     rt_headers = max(h.stat().st_mtime for d in RT_DIRS for h in d.glob('*.h'))
-    sources += [(s, ['-g']) for d in RT_DIRS for s in sorted(d.glob('*.c'))]
+    # only game/ sees game/: the runtime must build without it (runtime/host_api.h)
+    sources += [(s, ['-g'] + (['-I', str(GAME)] if d == GAME else [])) for d in RT_DIRS for s in sorted(d.glob('*.c'))]
     todo, objs = [], []
     for src, extra in sources:
         obj = objdir / ('%s.%s.obj' % (src.stem, stamp))

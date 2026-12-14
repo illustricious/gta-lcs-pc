@@ -62,6 +62,8 @@ Source: "{#Root}\tools\make_icon.py"; DestDir: "{app}\src\tools"; Flags: ignorev
 Source: "{#Root}\engine\prebuilt\x86_64-pc-windows-gnu\liblcs_engine.a"; DestDir: "{app}\src\engine\prebuilt\x86_64-pc-windows-gnu"; Flags: ignoreversion
 Source: "{#Root}\runtime\*.c"; DestDir: "{app}\src\runtime"; Flags: ignoreversion
 Source: "{#Root}\runtime\*.h"; DestDir: "{app}\src\runtime"; Flags: ignoreversion
+Source: "{#Root}\runtime\platform\*.h"; DestDir: "{app}\src\runtime\platform"; Flags: ignoreversion
+Source: "{#Root}\runtime\platform\win\*.c"; DestDir: "{app}\src\runtime\platform\win"; Flags: ignoreversion
 Source: "{#Root}\game\*.c"; DestDir: "{app}\src\game"; Flags: ignoreversion
 Source: "{#Root}\game\*.h"; DestDir: "{app}\src\game"; Flags: ignoreversion
 Source: "{#Root}\game\patches.toml"; DestDir: "{app}\src\game"; Flags: ignoreversion

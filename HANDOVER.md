@@ -27,7 +27,7 @@ The game boots to gameplay and plays: title, legal screens, menu, new game, load
 | Path | Contents |
 | --- | --- |
 | `translator/` | The ARM64 to C translator (`lift.py`, `a64.py`, `gen_gl.py`). Generic: no game knowledge except the hook list passed to it. `entries_<P>.txt` (indirect entry addresses found at run time) goes here. |
-| `runtime/` | Generic Android-on-host runtime: ELF mapping, libc, JNI/EGL/OpenSL, presenting. Own code, no Rockstar code. |
+| `runtime/` | Generic Android-on-host runtime: ELF mapping, libc, JNI/EGL/OpenSL, presenting. Own code, no Rockstar code. Sees nothing of `game/`; what it needs from the game is declared in `runtime/host_api.h`. OS calls go in `runtime/platform/` (`os.h`): `win/` is used, `posix/` is not built or tested yet, and only memory has moved there so far. |
 | `game/` | LCS-specific host code that depends on the 2.4.379 binary layout: frontend, trainer, tweaks, timing, fades, shadows, `engine_bridge.c`, `porttest.c`, `main.c`. |
 | `engine/` | The Rust rewrite (`lcs_engine`, no_std staticlib) and its prebuilt library. |
 | `tools/` | Analysis and asset tools, `worldtool` (Rust). |

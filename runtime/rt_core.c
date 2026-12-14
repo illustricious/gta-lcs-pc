@@ -3,6 +3,8 @@
  * statically recompiled functions.  The ARM64 bytes mapped here are never
  * executed or interpreted; they are only read as data by the game. */
 #include "rt.h"
+#include "host_api.h"
+#include "platform/os.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <windows.h>
@@ -68,7 +70,6 @@ void rt_fatal(const char *fmt, ...) {
     if (tls_cpu) dump_state(tls_cpu);
     fflush(stderr);
     if (rt_gui) { /* started from Explorer: there is no console to read the error from */
-        extern char rt_log_path[];
         strncat(msg, "\n\nLog: ", sizeof msg - strlen(msg) - 1);
         strncat(msg, rt_log_path[0] ? rt_log_path : "lcs.log", sizeof msg - strlen(msg) - 1);
         MessageBoxA(0, msg, "GTA: Liberty City Stories", MB_ICONERROR | MB_OK);
@@ -108,12 +109,7 @@ const char *rt_describe(uint64_t addr, char *buf, size_t cap) {
     return buf;
 }
 
-static int readable(uint64_t a, size_t n) {
-    MEMORY_BASIC_INFORMATION mi;
-    if (!VirtualQuery((void *)a, &mi, sizeof mi)) return 0;
-    if (mi.State != MEM_COMMIT || (mi.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return 0;
-    return (uint64_t)mi.BaseAddress + mi.RegionSize >= a + n;
-}
+static int readable(uint64_t a, size_t n) { return os_readable(a, n); }
 
 static void dump_state(CPU *c) {
     char buf[512];
@@ -222,8 +218,8 @@ void rt_call(CPU *c, uint64_t target) {
 CPU *rt_cpu_new(void) {
     CPU *c = _aligned_malloc(sizeof(CPU), 64);
     memset(c, 0, sizeof *c);
-    uint8_t *stack = VirtualAlloc(0, GUEST_STACK, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    uint8_t *tls = VirtualAlloc(0, 0x10000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    uint8_t *stack = os_alloc(GUEST_STACK);
+    uint8_t *tls = os_alloc(0x10000);
     if (!stack || !tls) rt_fatal("cannot allocate guest stack");
     c->x[31] = (uint64_t)stack + GUEST_STACK - 0x100;
     c->tpidr = (uint64_t)tls + 0x1000;
@@ -325,8 +321,7 @@ static void load_module(Module *m, const char *lib_dir) {
     for (unsigned i = 0; i < phnum; i++)
         if (ph[i].type == 1 && ph[i].vaddr + ph[i].memsz > m->span) m->span = ph[i].vaddr + ph[i].memsz;
     m->span = (m->span + 0xffff) & ~0xffffull;
-    void *mem = VirtualAlloc((void *)m->d.base, m->span, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    if (mem != (void *)m->d.base) rt_fatal("cannot map %s at its link base %#llx", m->d.file, (unsigned long long)m->d.base);
+    if (!os_map_at(m->d.base, m->span)) rt_fatal("cannot map %s at its link base %#llx", m->d.file, (unsigned long long)m->d.base);
     for (unsigned i = 0; i < phnum; i++)
         if (ph[i].type == 1) memcpy((uint8_t *)m->d.base + ph[i].vaddr, e + ph[i].offset, ph[i].filesz);
     unsigned k = 0;
@@ -377,7 +372,7 @@ static uint64_t resolve(Module *m, const Sym *s) {
         if (!strcmp(host_data[i].name, name)) return host_data[i].value;
     if ((s->info >> 4) == 2) return 0; /* weak */
     if (rt_verbose) rt_log("rt: unresolved data symbol %s (%s)\n", name, m->d.prefix);
-    return (uint64_t)VirtualAlloc(0, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    return (uint64_t)os_alloc(0x1000);
 }
 
 static void relocate(Module *m) {
@@ -410,7 +405,7 @@ void rt_init(const char *lib_dir) {
         char *p = strrchr(root_dir, '\\');
         if (p) *p = 0;
     }
-    if (!VirtualAlloc((void *)THUNK_BASE, THUNK_MAX * 16, MEM_RESERVE, PAGE_NOACCESS)) rt_fatal("cannot reserve thunk range");
+    if (!os_reserve_at(THUNK_BASE, THUNK_MAX * 16)) rt_fatal("cannot reserve thunk range");
     RtModuleDesc d[MAX_MODULES];
     nmods = rt_module_descs(d);
     sym_hash_size = 1 << 17;

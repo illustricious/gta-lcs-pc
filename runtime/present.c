@@ -10,7 +10,6 @@
 #include <SDL3/SDL_opengles2.h>
 #include "platform.h"
 #include "rt.h"
-#include "tweaks.h"
 
 extern unsigned rt_gl_default_fb;
 
