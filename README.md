@@ -24,8 +24,8 @@ The long-term goal is an engine of our own, so that less and less of the transla
 
 | | Rewritten | Total |
 | --- | --- | --- |
-| Game logic functions | 269 (5.9%) | 4,588 |
-| All named functions (including RenderWare and libraries) | 296 (2.3%) | 12,760 |
+| Game logic functions | 270 (5.9%) | 4,588 |
+| All named functions (including RenderWare and libraries) | 297 (2.3%) | 12,760 |
 
 **How a function gets replaced.** Its address goes into `game/patches.toml`, the translated original is renamed `_orig`, and the Rust version takes its name. It is checked against the original by running both (`LCS_RS_VERIFY=1`) and by random-input tests that are themselves checked with deliberate mistakes.
 

@@ -155,7 +155,7 @@ summed time step per element group in `RslAnimBlendElementGroupUpdateAnimations`
   moving-list fix. Long sessions and missions have only had scripted testing.
 - `rt/porttest.c`, `lift.py` and the other working files may show LF/CRLF warnings from git; harmless.
 
-**Next steps** (in this order; each is a few hundred instructions and shadow-verifiable): the `CPhysical::Apply*` group is done (`physics3.rs`, `physics4.rs`: spring collision, spring dampening, multiplayer turn force, `ApplyFriction(float, CColPoint)`); `ApplyGravity` too (`physics5.rs`). `ProcessCollision` too (`physics6.rs`). Next:
+**Next steps** (in this order; each is a few hundred instructions and shadow-verifiable): the `CPhysical::Apply*` group is done (`physics3.rs`, `physics4.rs`: spring collision, spring dampening, multiplayer turn force, `ApplyFriction(float, CColPoint)`); `ApplyGravity` too (`physics5.rs`). `ProcessCollision` too (`physics6.rs`), and `ApplyCollisionAlt` (`physics7.rs`). Next: the collision responses the sector list calls (`ApplyFriction(CPhysical*)`, 736; `ApplyCollision`, 1,759), then
 the sector-list collision functions (`ProcessCollisionSectorList`, 1,947). `CWorld::FindGroundZ*` and `ProcessVerticalLine*` call into
 the collision system and need a differential test with a real small world. For draw distance see [docs/LOD_PLAN.md](docs/LOD_PLAN.md):
 the city is drawn from baked sectors, not through `cWorldGeom`.

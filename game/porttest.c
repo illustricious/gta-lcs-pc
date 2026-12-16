@@ -423,6 +423,39 @@ void port_test(CPU *c) {
                 if (rnd(3) == 0) MF32((uint64_t)ped + 0xf0) = frnd(0.5f, 4.0f);
                 callx(c, 0x350e70, (uint64_t)ped, (uint64_t)colp, 0, 0, 0, 0, pick(-1.0f, 2.0f));
             }
+            /* ApplyCollisionAlt (physics7.rs): every vehicle kind, resting and fast contacts, both normal forms */
+            {
+                static uint8_t colp[0x40], other[0x200], shared[0x200];
+                static float imp[1], msum[4], tsum[4];
+                uint64_t slot = M64(G_BASE + 0x7f9608), slotkeep = M64(slot);
+                                static uint8_t body[0x400];
+                memcpy(body, ped, sizeof ped);
+                M16((uint64_t)shared + 0x1b8) = (uint16_t)rnd(4);
+                M64(slot) = (uint64_t)shared;
+                M16((uint64_t)body + 0x7c) = (uint16_t)rnd(4);
+                M8((uint64_t)body + 0x203) = (uint8_t)(1 + rnd(200));
+                static const uint32_t kinds[] = {0, 2, 4, 4, 4, 4, 6, 8};
+                M64((uint64_t)body + 0x58) = (M64((uint64_t)body + 0x58) & ~0xffull) | kinds[rnd(8)] | (rnd(3) == 0 ? 0x40u : rnd(2) ? 0xc0u : 0u);
+                M8((uint64_t)body + 0x59) = (uint8_t)(rnd(256) & (rnd(4) ? ~0x20u : ~0u));
+                if (rnd(2)) M64((uint64_t)body + 0x58) |= 1ull << 33; else M64((uint64_t)body + 0x58) &= ~(1ull << 33);
+                M32((uint64_t)body + 0x3a8) = rnd(3) == 0 ? 5 : rnd(2) ? 1 : rnd(8);
+                M16((uint64_t)body + 0x182) = (uint16_t)(rnd(0x10000) & (rnd(4) ? ~0x10u : ~0u));
+                MF32((uint64_t)body + 0x38) = pick(-1.0f, 0.4f);
+                MF32((uint64_t)body + 0x100) = pick(-0.5f, 1.0f);
+                /* speeds around the resting limits (time step times 0.008) and around 0.1 squared */
+                float scale = rnd(3) == 0 ? *tsp * 0.008f * frnd(0.0f, 2.6f) : rnd(2) ? 0.3f : 1.0f;
+                for (int k = 0; k < 3; k++) MF32((uint64_t)body + 0x90 + 4 * k) = frnd(-1.0f, 1.0f) * scale;
+                for (int k = 0xa0; k < 0xd0; k += 4) MF32((uint64_t)body + k) = pick(-3.0f, 3.0f) * (scale < 0.1f ? 0.01f : 1.0f);
+                for (int k = 0; k < 0x24; k += 4) MF32((uint64_t)colp + k) = pick(-5.0f, 5.0f);
+                for (int k = 0x14; k < 0x20; k += 4) MF32((uint64_t)colp + k) = pick(-1.0f, 1.0f);
+                M8((uint64_t)colp + 0x26) = rnd(2) ? 0x16 : (uint8_t)rnd(40);
+                M64((uint64_t)other + 0x58) = rnd(8);
+                M16((uint64_t)other + 0x182) = (uint16_t)rnd(16);
+                for (int k = 0; k < 4; k++) { msum[k] = pick(-3.0f, 3.0f); tsum[k] = pick(-3.0f, 3.0f); }
+                c->x[5] = (uint64_t)tsum;
+                callx(c, 0x350148, (uint64_t)body, (uint64_t)other, (uint64_t)colp, (uint64_t)imp, (uint64_t)msum, 0, 0.0f);
+                M64(slot) = slotkeep;
+            }
             /* ApplyGravity (physics5.rs): plain fall, and the gravity cheat with a faked ground probe */
             {
                 static uint8_t driver[0x800];
