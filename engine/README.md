@@ -123,10 +123,25 @@ Set `LCS_RS_VERIFY=1` to check the ports.
 | `CPhysical::ProcessCollision` (`physics6.rs`) | 0x348ff8 | differential test against the original with faked callees (20,000 rounds), mutations caught; not shadowed |
 | `CPhysical::ApplyCollisionAlt` (`physics7.rs`) | 0x350148 | shadow-verified in the port test, mutations caught |
 | `CEntity::GetBoundCentre` | 0x3ed78c | not exercised |
+| `CPhysical::ApplyFriction` and `ApplyCollision` between two bodies, `ApplyCollision` against a fixed one (`physics8.rs` to `physics10.rs`) | see [PROGRESS.md](../PROGRESS.md) | shadow and random test; the glass, money and particle paths of objects that cannot run twice are not tested |
+| `CPhysical::GetSpeed(x, y, z)`, `GetBoundRect` (`physics11.rs`) | 0x54b9ac, 0x347a44 | shadow and random test |
 
 The scripted run for these reached a Portland street with traffic (`--teleport 1144 -600 16 0`): 37,891,951 verified calls, 0 mismatches (8 Dec 2026). Reference lists longer than 19 entries are not verified.
 
 `ApplyFriction(float, CColPoint&)` spawns four sparks through `CParticle::AddParticle` (0x48bcc8) on some surfaces, which the original would repeat in the shadow run. A call that plans sparks is therefore not shadowed (the speeds are computed by the same code as without sparks); the spark gate (`CColPoint+0x26` not 2 or 4, surface table 0x36a450 returns 1) and the spark vector are checked by reading only, not by test. The random test uses surfaces that do not spark and draws real time steps (0.2 to 5) and very small speeds, because with the idle time step of the start-up the stopping impulse was never the one chosen.
+
+### CSurfaceTable (`surface.rs`)
+
+`GetAdhesiveLimit`, `GetAdhesionGroup`, `GetWetMultiplier`, `IsSoftLanding` (0x36a3f8, 0x36a450, 0x36a478, 0x36a530): shadow and random test, scripted street run.
+
+### CCarCtrl (`carctrl.rs`)
+
+| Functions | Address | Verified |
+| --- | --- | --- |
+| maximum steer angle, speed multiplier for a turn, path direction | 0x3bc788, 0x3ba214, 0x3b9bf8 | shadow and random test, mutations caught |
+| recent-vehicle list, id test, lane state, reset | 0x3bc7a8, 0x3bc824, 0x3bc854, 0x3ba1e4, 0x3bc864, 0x3ba14c | shadow and random test |
+| steering, gas and brake towards a point | 0x3bab9c | shadow and random test; state 2 only in the street run |
+| drive at a moving target, ramming mission | 0x3bae38, 0x3baf08 | random test (`0x3bae38` needs a loaded world: `LCS_PORT_TEST_AT=2000`); the 2.5 s timer branch of `0x3baf08` needs the player in a car and is not tested |
 
 ### CVehicle, CAutomobile, CBike queries (`vehicle.rs`)
 

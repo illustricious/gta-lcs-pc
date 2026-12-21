@@ -273,8 +273,10 @@ static uint16_t half_of(float f) {
 }
 
 void port_test(CPU *c) {
-    static int done;
+    static int done, waited;
     if (done) return;
+    const char *at = getenv("LCS_PORT_TEST_AT"); /* calls to wait first, for the tests that need a loaded world */
+    if (at && ++waited < atoi(at)) return;
     done = 1;
     const char *e = getenv("LCS_PORT_TEST");
     if (!e || *e != '1') return;
@@ -499,6 +501,46 @@ void port_test(CPU *c) {
                 callx(c, 0x3bc788, (uint64_t)body, 0, 0, 0, 0, 0, 0.0f);
                 c->v[1].f[0] = frnd(0.0f, 1.0f); c->v[2].f[0] = c->v[1].f[0] + frnd(0.0f, 2.0f); c->v[3].f[0] = pick(-0.5f, 1.5f);
                 callx(c, 0x3ba214, 0, 0, 0, 0, 0, 0, pick(-40.0f, 40.0f));
+            }
+            /* CCarCtrl steering towards a point (carctrl.rs 0x3bab9c); the branch that calls 0x3b75e8 (state 2) is left to the street run */
+            {
+                static uint8_t veh[0x400]; static float outs[3]; static uint8_t hand[1];
+                for (int k = 0x20; k < 0x28; k += 4) MF32((uint64_t)veh + k) = rnd(10) == 0 ? 0.0f : pick(-1.0f, 1.0f);
+                for (int k = 0x40; k < 0x48; k += 4) MF32((uint64_t)veh + k) = pick(-50.0f, 50.0f);
+                for (int k = 0x90; k < 0x9c; k += 4) MF32((uint64_t)veh + k) = rnd(4) == 0 ? 0.0f : pick(-1.0f, 1.0f);
+                M16((uint64_t)veh + 0x7c) = rnd(2) ? 0x9e : (uint16_t)rnd(300);
+                M8((uint64_t)veh + 0x1c5) = (uint8_t)(rnd(2) ? 0 : 1 + rnd(1) * 2 + (rnd(2) ? 4 : 0));
+                M8((uint64_t)veh + 0x1d0) = (uint8_t)(rnd(3) ? rnd(60) : 256 - rnd(30));
+                c->v[1].f[0] = pick(-60.0f, 60.0f);
+                c->x[5] = (uint64_t)hand;
+                callx(c, 0x3bab9c, (uint64_t)veh, 0, (uint64_t)&outs[0], (uint64_t)&outs[1], (uint64_t)&outs[2], 0, pick(-60.0f, 60.0f));
+            }
+            /* CCarCtrl reset, head-to-point and ramming (carctrl.rs); the car has nobody aboard, so ending a mission does nothing */
+            {
+                static const int slots[] = {0x7f90c0, 0x7f9ef8, 0x7faea0, 0x7faea8, 0x7faeb0, 0x7faf08, 0x7fae80, 0x7fae78, 0x7fae90, 0x7faf00, 0x7faec8};
+                static uint8_t fake[11][0x40]; uint64_t saved[11];
+                for (int k = 0; k < 11; k++) { saved[k] = M64(G_BASE + slots[k]); M64(G_BASE + slots[k]) = (uint64_t)fake[k]; for (int j = 0; j < 0x30; j++) fake[k][j] = (uint8_t)rnd(256); }
+                callx(c, 0x3ba14c, 0, 0, 0, 0, 0, 0, 0.0f);
+                for (int k = 0; k < 11; k++) M64(G_BASE + slots[k]) = saved[k];
+
+                static uint8_t veh[0x400]; static float outs[3]; static uint8_t hand[1];
+                memset(veh, 0, sizeof veh);
+                for (int k = 0x20; k < 0x28; k += 4) MF32((uint64_t)veh + k) = pick(-1.0f, 1.0f);
+                for (int k = 0x40; k < 0x48; k += 4) MF32((uint64_t)veh + k) = pick(-8.0f, 8.0f);
+                float speed = rnd(2) ? 0.001f : rnd(2) ? 0.03f : 1.0f;
+                for (int k = 0x90; k < 0x9c; k += 4) MF32((uint64_t)veh + k) = frnd(-speed, speed);
+                MF32((uint64_t)veh + 0x38) = pick(-1.0f, 1.0f);
+                M16((uint64_t)veh + 0x7c) = rnd(2) ? 0x9e : (uint16_t)rnd(300);
+                M8((uint64_t)veh + 0x1c6) = (uint8_t)(rnd(2) ? 0x12 + rnd(2) : rnd(32));
+                M8((uint64_t)veh + 0x1d0) = (uint8_t)rnd(60);
+                M8((uint64_t)veh + 0x2cd) = (uint8_t)rnd(4);
+                M16((uint64_t)veh + 0x2fc) = (uint16_t)(rnd(3) == 0 ? 0x9c0 + rnd(10) : rnd(3) ? rnd(3000) : 0xfff0 + rnd(16));
+                callx(c, 0x4f9468, (uint64_t)veh, 0, 0, 0, 0, 0, 0.0f);
+                float px = pick(-12.0f, 12.0f), py = pick(-12.0f, 12.0f);
+                c->v[1].f[0] = py; c->v[2].f[0] = frnd(-speed, speed); c->v[3].f[0] = frnd(-speed, speed);
+                callx(c, 0x3baf08, (uint64_t)veh, (uint64_t)&outs[0], (uint64_t)&outs[1], (uint64_t)&outs[2], (uint64_t)hand, 0, px);
+                c->v[1].f[0] = py; c->v[2].f[0] = frnd(-0.3f, 0.3f); c->v[3].f[0] = frnd(-0.3f, 0.3f);
+                if (getenv("LCS_PORT_TEST_AT")) callx(c, 0x3bae38, (uint64_t)veh, (uint64_t)&outs[0], (uint64_t)&outs[1], (uint64_t)&outs[2], (uint64_t)hand, 0, px);
             }
             /* CCarCtrl bookkeeping (carctrl.rs): the two-slot recent list, the id test and the lane state */
             {

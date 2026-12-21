@@ -24,8 +24,10 @@ The long-term goal is an engine of our own, so that less and less of the transla
 
 | | Rewritten | Total |
 | --- | --- | --- |
-| Game logic functions | 270 (5.9%) | 4,588 |
-| All named functions (including RenderWare and libraries) | 297 (2.3%) | 12,760 |
+| Game logic functions | 291 (6.3%) | 4,588 |
+| All named functions (including RenderWare and libraries) | 318 (2.5%) | 12,760 |
+
+Recent ports: `CPhysical` collision and friction, the surface table, and the first `CCarCtrl` driving functions. The full list is in [PROGRESS.md](PROGRESS.md).
 
 **How a function gets replaced.** Its address goes into `game/patches.toml`, the translated original is renamed `_orig`, and the Rust version takes its name. It is checked against the original by running both (`LCS_RS_VERIFY=1`) and by random-input tests that are themselves checked with deliberate mistakes.
 
@@ -35,7 +37,7 @@ The long-term goal is an engine of our own, so that less and less of the transla
 2. The rest of the game logic: peds, vehicles, world, camera, scripts.
 3. Separate the engine from guest memory: a pure Rust core with its own types, plus an adapter to the original layout.
 4. The renderer and other library code, last.
-5. Other platforms: Linux (deb, rpm, Flatpak), macOS (Intel and Apple Silicon) and FreeBSD. The platform layer has started (`runtime/platform/`); only Windows works today.
+5. Other platforms: Linux (deb, rpm, Flatpak), macOS (Intel and Apple Silicon) and FreeBSD. The platform layer has started (`runtime/platform/`) and there is a Linux x86_64 build that has not been tested on a real machine yet; only Windows is known to work.
 
 Even with everything rewritten, you still need your own copy of the game: models, textures, audio and mission scripts come from it.
 
@@ -98,12 +100,16 @@ Everything is in the in-game **Settings → Graphics** menu and in `lcs.ini`:
 | `display_mode` | `borderless` | `windowed` (resizable), `borderless` or `exclusive` |
 | `width`, `height` | 1280, 720 | Window size in windowed mode, saved when you resize |
 | `fps_cap`, `vsync` | 60, 0 | Frame cap: 30, 60 or 120 |
-| `draw_distance` | 2.0 | 1.0 = original, up to 3.0. Covers vehicles, peds, small objects and the far clip. Building detail is not covered, see below. |
+| `draw_distance` | 2.0 | 1.0 = original, up to 3.0. Covers how far vehicles, peds, small objects and the far clip are drawn. Building detail is not covered, see below. |
+| `traffic_range` | 1.0 | How far from the player cars and peds are created and removed. Above 1.0 the same number of them spreads over a larger area. |
+| `left_hand_traffic` | 0 | Experimental: drive on the left |
 | `res_scale` | 0 | Internal render scale, 0 = engine default |
 | `radar`, `radar_margin` | `bottom-left`, 28 | `top-left` = mobile position |
 | `mouse_look`, `mouse_sensitivity` | 1, 1.0 | Mouse camera |
 | `pause_on_focus_loss` | 0 | Open the pause menu when the window loses focus |
 | `definitive_menu` | 1 | Vertical menu on the left; 0 = the original carousel |
+
+The game was made for 30 fps. At 60 or 120 fps some things that the original counts per frame behave differently. The coasting drag of cars is fixed; health draining too fast in the mission at the gas station (seen at 120 fps) is a known, unsolved problem. Use `fps_cap=30` for the original behaviour.
 
 The engine always renders at the desktop resolution into an off-screen framebuffer. That image is scaled (letterboxed) into the window, so the window can be resized at any time.
 
