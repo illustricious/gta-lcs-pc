@@ -31,9 +31,10 @@ static void slashes(char *s) { for (; *s; s++) if (*s == '\\') *s = '/'; }
 static void find_layout(void) {
     char exe[MAX_PATH], probe[MAX_PATH];
     GetModuleFileNameA(0, exe, sizeof exe);
-    char *p = strrchr(exe, '\\');
+    slashes(exe);
+    char *p = strrchr(exe, '/');
     if (p) *p = 0;
-    snprintf(probe, sizeof probe, "%s\\data\\lib\\libGame.so", exe);
+    snprintf(probe, sizeof probe, "%s/data/lib/libGame.so", exe);
     DWORD a = GetFileAttributesA(probe);
     installed = a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
     snprintf(root, sizeof root, "%s", exe);
@@ -48,7 +49,7 @@ static void find_layout(void) {
         const char *other = getenv("LCS_USER_DIR"); /* tests: a copy of the saves and settings, so runs cannot touch the real ones */
         if (other && *other) { snprintf(user_dir, sizeof user_dir, "%s", other); _mkdir(user_dir); }
     } else {
-        char *q = strrchr(root, '\\'); /* build/lcs.exe -> project tree */
+        char *q = strrchr(root, '/'); /* build/lcs.exe -> project tree */
         if (q) *q = 0;
     }
     slashes(root); slashes(data_dir); slashes(user_dir);
@@ -763,7 +764,9 @@ static void open_log(void) {
     else snprintf(path, sizeof path, "%s/build/lcs.log", root);
     if (!freopen(path, "w", stderr)) return;
     snprintf(rt_log_path, sizeof rt_log_path, "%s", path);
+    #ifdef _WIN32
     for (char *q = rt_log_path; *q; q++) if (*q == '/') *q = '\\';
+#endif
     rt_gui = 1;
     freopen(path, "a", stdout);
     setvbuf(stderr, 0, _IONBF, 0);

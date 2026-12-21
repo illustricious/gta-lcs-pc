@@ -27,7 +27,7 @@ struct Mods {
     Mod mod[MAX_MODS];
 };
 
-static void crypt(uint8_t *d, size_t n, uint64_t off) { for (size_t i = 0; i < n; i++) d[i] ^= ((off + i) & 1) ? 0x66 : 0xaf; }
+static void wad_crypt(uint8_t *d, size_t n, uint64_t off) { for (size_t i = 0; i < n; i++) d[i] ^= ((off + i) & 1) ? 0x66 : 0xaf; }
 
 static uint32_t path_hash(const char *s) {
     uint32_t h = 0xffffffffu;
@@ -40,7 +40,7 @@ static uint32_t path_hash(const char *s) {
 
 static int read_plain(FILE *f, void *buf, size_t n, uint64_t off) {
     if (_fseeki64(f, (long long)off, SEEK_SET) || fread(buf, 1, n, f) != n) return 0;
-    crypt(buf, n, off);
+    wad_crypt(buf, n, off);
     return 1;
 }
 
@@ -115,8 +115,9 @@ struct Mods *mods_open(FILE *f, const char *path) {
     char root[MAX_PATH];
     GetModuleFileNameA(0, root, sizeof root);
     char *slash = strrchr(root, '\\');
+    if (!slash) slash = strrchr(root, '/');
     if (!slash) return 0;
-    snprintf(slash, sizeof root - (slash - root), "\\mods");
+    snprintf(slash, sizeof root - (slash - root), "/mods");
     if (GetFileAttributesA(root) == INVALID_FILE_ATTRIBUTES) return 0;
 
     struct Mods *m = calloc(1, sizeof *m);
@@ -152,14 +153,14 @@ struct Mods *mods_open(FILE *f, const char *path) {
         memcpy(fat[i].raw + 16, &x->offset, 8);
         memcpy(fat[i].raw + 24, &x->size, 8);
         memcpy(fat[i].raw + 32, &x->size, 8);
-        if (x->data) crypt(x->data, (size_t)x->size, x->offset);
+        if (x->data) wad_crypt(x->data, (size_t)x->size, x->offset);
         m->end = (m->end + x->size + 2047) & ~2047ull;
         used++;
     }
     if (!used) goto none;
     m->order = malloc(sizeof(int) * (size_t)m->count);
     for (int k = 0; k < m->count; k++) if (m->mod[k].offset) m->order[m->norder++] = k;
-    crypt((uint8_t *)fat, (size_t)m->fat_len, m->fat_pos);
+    wad_crypt((uint8_t *)fat, (size_t)m->fat_len, m->fat_pos);
     m->fat = (uint8_t *)fat;
     _fseeki64(f, 0, SEEK_SET);
     rt_log("mods: %d file(s) replaced\n", used);
@@ -212,7 +213,7 @@ static size_t overlay_file(uint8_t *buf, uint64_t pos, size_t n, const Mod *x) {
     DWORD got = 0;
     int ok = h != INVALID_HANDLE_VALUE && ReadFile(h, to, (DWORD)(hi - lo), &got, &ov) && got == hi - lo;
     if (!ok) { rt_log("mods: read of %s failed\n", x->name); return 0; }
-    crypt(to, (size_t)(hi - lo), lo);
+    wad_crypt(to, (size_t)(hi - lo), lo);
     return (size_t)(hi - pos);
 }
 

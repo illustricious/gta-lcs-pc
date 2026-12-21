@@ -29,6 +29,9 @@ EXE = ROOT / 'build' / 'lcs.exe'
 ICON_RES = ROOT / 'local' / 'extracted' / 'base' / 'res'
 
 
+POSIX = os.name != 'nt'  # Linux; the Win32 calls of the host code go through platform/posix/compat
+
+
 def mingw():
     return (LLVM / 'x86_64-w64-mingw32-clang.exe').exists()
 SDL = ROOT / '.tools' / 'sdl3' / 'SDL3-3.4.18'
@@ -49,7 +52,9 @@ def run(cmd, **kw):
 
 
 def lift():
-    env = dict(os.environ, PYTHONPATH=str(ROOT / '.tools' / 'py'))
+    env = dict(os.environ)
+    if not POSIX:  # .tools/py holds Windows wheels; on Linux install python3-capstone
+        env['PYTHONPATH'] = str(ROOT / '.tools' / 'py')
     (OUT).mkdir(parents=True, exist_ok=True)
     for prefix, lib, base in MODULES:
         run([sys.executable, str(ROOT / 'translator' / 'lift.py'), str(LIBS / lib), str(OUT / prefix), '--prefix', prefix,
@@ -110,6 +115,11 @@ def compile_all(jobs, opt):
     objdir.mkdir(parents=True, exist_ok=True)
     clang = str(LLVM / 'clang.exe')
     flags = CFLAGS + ['-' + opt]
+    if POSIX:
+        clang = shutil.which('clang') or sys.exit('clang not found')
+        flags += ['-D_GNU_SOURCE', '-DSDL_USE_BUILTIN_OPENGL_DEFINITIONS', '-D__stdcall=',
+                  '-D__declspec(x)=__declspec_##x', '-D__declspec_noreturn=__attribute__((noreturn))',
+                  '-D__declspec_dllimport=', '-I', str(PLATFORM / 'compat'), '-include', 'windows.h']
     if mingw():  # Windows 10 APIs (BCryptHash) and SDL's own GLES2 declarations (no Khronos headers)
         flags += ['-D_WIN32_WINNT=0x0A00', '-DSDL_USE_BUILTIN_OPENGL_DEFINITIONS']
     stamp = hashlib.sha1((' '.join(flags) + (RUNTIME / 'recomp.h').read_text()).encode()).hexdigest()[:12]
@@ -162,6 +172,8 @@ def engine_lib():
     a prebuilt library from engine/prebuilt/<target>/ is used."""
     target = 'x86_64-pc-windows-gnu' if mingw() else 'x86_64-pc-windows-msvc'
     name = 'liblcs_engine.a' if mingw() else 'lcs_engine.lib'
+    if POSIX:
+        target, name = 'x86_64-unknown-linux-gnu', 'liblcs_engine.a'
     crate = ROOT / 'engine'
     cargo = shutil.which('cargo')
     if cargo and (crate / 'Cargo.toml').exists():
@@ -204,6 +216,11 @@ def link(objs, relink):
         res = [str(resobj)]
     rsp = OUT / 'link.rsp'
     rsp.write_text('\n'.join('"%s"' % str(o).replace('\\', '/') for o in list(objs) + [engine]))
+    if POSIX:  # SDL3 from the system (pkg-config), no icon, the stack is raised at run time (platform/posix/crash.c)
+        pkg = subprocess.run(['pkg-config', '--libs', 'sdl3'], capture_output=True, text=True)
+        sdl = pkg.stdout.split() if pkg.returncode == 0 else ['-lSDL3']
+        run([shutil.which('clang'), '-o', str(exe), '@' + str(rsp), *sdl, '-lm', '-lpthread', '-ldl'])
+        return exe
     if mingw():
         run([str(LLVM / 'clang.exe'), '-fuse-ld=lld', '-o', str(exe), '@' + str(rsp),
              '-L', str(SDL / 'lib' / 'x64'), '-lSDL3', '-lbcrypt', '-lsynchronization', '-lws2_32', '-lwinmm', '-luser32', '-lshell32',
@@ -230,6 +247,7 @@ def main():
     if args.libs: LIBS = Path(args.libs).resolve()
     if args.out: OUT = Path(args.out).resolve()
     if args.exe: EXE = Path(args.exe).resolve()
+    elif POSIX: EXE = ROOT / 'build' / 'lcs'
     if args.llvm: LLVM = Path(args.llvm).resolve()
     if args.icon_res: ICON_RES = Path(args.icon_res).resolve()
     t0 = time.time()

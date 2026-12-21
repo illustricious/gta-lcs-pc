@@ -154,6 +154,12 @@ void rt_missing(CPU *c, const char *name) {
 
 void rt_missing_plt(CPU *c) { rt_missing(c, "<unbound PLT slot>"); }
 
+#ifndef _WIN32
+void os_crash_handler(void (*fn)(void));
+static void on_crash(void) {
+    if (tls_cpu) dump_state(tls_cpu);
+}
+#else
 static LONG WINAPI on_exception(EXCEPTION_POINTERS *e) {
     DWORD code = e->ExceptionRecord->ExceptionCode;
     if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION && code != EXCEPTION_STACK_OVERFLOW &&
@@ -176,6 +182,7 @@ static LONG WINAPI on_exception(EXCEPTION_POINTERS *e) {
     TerminateProcess(GetCurrentProcess(), 6);
     return EXCEPTION_CONTINUE_SEARCH;
 }
+#endif
 
 /* ------------------------------------------------------------ dispatch */
 
@@ -193,7 +200,7 @@ uint64_t rt_thunk(RtFunc fn, const char *name) {
 
 static void record_missing_entry(Module *m, uint64_t va) {
     char path[MAX_PATH + 64];
-    snprintf(path, sizeof path, "%s\\translator\\entries_%s.txt", root_dir, m->d.prefix);
+    snprintf(path, sizeof path, "%s/translator/entries_%s.txt", root_dir, m->d.prefix);
     FILE *f = fopen(path, "a");
     if (f) { fprintf(f, "%llx\n", (unsigned long long)va); fclose(f); }
 }
@@ -299,7 +306,7 @@ static int cmp_named(const void *a, const void *b) {
 
 static void load_module(Module *m, const char *lib_dir) {
     char path[MAX_PATH];
-    snprintf(path, sizeof path, "%s\\%s", lib_dir, m->d.file);
+    snprintf(path, sizeof path, "%s/%s", lib_dir, m->d.file);
     FILE *f = fopen(path, "rb");
     if (!f) rt_fatal("cannot open %s (the original library from your own copy of the game is required)", path);
     fseek(f, 0, SEEK_END);
@@ -399,10 +406,15 @@ static void on_invalid_parameter(const wchar_t *expr, const wchar_t *func, const
 void rt_init(const char *lib_dir) {
     InitializeCriticalSection(&thunk_lock);
     _set_invalid_parameter_handler(on_invalid_parameter);
+#ifdef _WIN32
     AddVectoredExceptionHandler(1, on_exception);
+#else
+    os_crash_handler(on_crash);
+#endif
     GetModuleFileNameA(0, root_dir, sizeof root_dir);
     for (int k = 0; k < 2; k++) {
-        char *p = strrchr(root_dir, '\\');
+        char *p = strrchr(root_dir, '\\'), *q = strrchr(root_dir, '/');
+        if (q > p) p = q;
         if (p) *p = 0;
     }
     if (!os_reserve_at(THUNK_BASE, THUNK_MAX * 16)) rt_fatal("cannot reserve thunk range");
