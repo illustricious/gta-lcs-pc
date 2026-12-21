@@ -54,7 +54,7 @@ hooks = [
     0x2e6ec8, 0x2e6fa4, 0x2e6fb4, 0x2ebd0c, 0x2ebd78, 0x2ebda4, 0x2ebdc8, 0x2ebde8,  # CAnimManager etc. (engine/src/animmgr.rs)
     0x2e9a88, 0x2e97e4, 0x2ea0ac, 0x2e9dc8,  # velocity extraction bone callbacks (engine/src/velocity.rs)
     0x34842c, 0x348484, 0x37359c, 0x373250, 0x347d78, 0x3321bc, 0x332418,
-    0x348688, 0x3506fc, 0x3508d0, 0x350af0, 0x350e70, 0x350148,  # CPhysical spring forces (engine/src/physics3.rs)
+    0x348688, 0x3506fc, 0x3508d0, 0x350af0, 0x350e70, 0x350148, 0x351264, 0x34e4e8, 0x34dfb8, 0x36a3f8, 0x36a450, 0x36a478, 0x36a530,  # CPhysical spring forces (engine/src/physics3.rs)
     0x348d74, 0x34a148, 0x349ff0, 0x34dd20, 0x34dd44,  # CPhysical control and collision records (engine/src/physics2.rs)  # entity lists (engine/src/worldadd.rs)
     0x355690, 0x3556e0, 0x355734, 0x355784, 0x3557d8, 0x355828, 0x33c7a0, 0x33c7c4, 0x352168,  # pool handles, queries (engine/src/worldq.rs)
     0x379950, 0x37a2ec, 0x377cd4,  # sector list scans (engine/src/worldq.rs)
@@ -83,6 +83,9 @@ hooks = [
 # Float literals scaled at run time by the draw distance (game/shadows.c): address of the instruction that loads the
 # literal, then 0 (x k) or 1 (x k^2). CShadows::StoreShadowForVehicle cut-off and fade distances, and the squared
 # cut-off of StoreShadowForPedObject.
+# Kind 2 flips the sign when lcs.ini left_hand_traffic=1: the 5.0 m lane width that CCarCtrl multiplies with
+# CCarPathLink::OneWayLaneOffset + lane (GenerateOneRandomCar, UpdateCarOnRails, PickNextNodeToChaseCar /
+# ToFollowPath / Randomly, SteerAICarWithPhysicsFollowPath). The two multiplies under `set` are the same offset.
 scale_fn = "rt_scale_f32"
 scale = [
     [0x493134, 1],
@@ -90,6 +93,8 @@ scale = [
     [0x493150, 1],
     [0x49315c, 0],
     [0x4939a8, 1],
+    [0x3b358c, 2], [0x3b361c, 2], [0x3b592c, 2], [0x3b8c3c, 2], [0x3b8cdc, 2], [0x3b9144, 2], [0x3b9a3c, 2],
+    [0x3bb354, 2], [0x3bb638, 2],
 ]
 
 # Constants replaced at translation time: instruction addresses, then the old and new text of the immediate.
@@ -98,4 +103,6 @@ scale = [
 set = [
     { addrs = [0x39b7dc, 0x39b7fc, 0x39b81c, 0x39bbbc], old = "0x200000u", new = "0x800000u" },
     { addrs = [0x39b4ec], old = "0x6000u", new = "0x30000u" },
+    # left_hand_traffic: s10 also is a 5.0 m distance test at 0x3bb244, so the two lane multiplies are mirrored instead
+    { addrs = [0x3bb1d8, 0x3bb278], old = "V(10).f[0]", new = "V(10).f[0] * __builtin_bit_cast(float, rt_scale_f32(0x3f800000u, 2))" },
 ]

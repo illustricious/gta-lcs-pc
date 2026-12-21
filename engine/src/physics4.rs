@@ -40,7 +40,7 @@ unsafe fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
 }
 
 /// Part of the velocity of the contact that lies in the plane of the normal, and its length.
-fn tangent(v: [f32; 3], n: [f32; 3]) -> ([f32; 3], f32) {
+pub(crate) fn tangent(v: [f32; 3], n: [f32; 3]) -> ([f32; 3], f32) {
     let vn = fma(v[2], n[2], fma(n[0], v[0], v[1] * n[1]));
     let t = [v[0] - n[0] * vn, v[1] - n[1] * vn, v[2] - n[2] * vn];
     (t, sqrt(fma(t[2], t[2], fma(t[0], t[0], t[1] * t[1]))))

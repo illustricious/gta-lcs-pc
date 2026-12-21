@@ -423,6 +423,45 @@ void port_test(CPU *c) {
                 if (rnd(3) == 0) MF32((uint64_t)ped + 0xf0) = frnd(0.5f, 4.0f);
                 callx(c, 0x350e70, (uint64_t)ped, (uint64_t)colp, 0, 0, 0, 0, pick(-1.0f, 2.0f));
             }
+            /* CSurfaceTable lookups (surface.rs): every byte value, also with junk above it, and a random wetness */
+            {
+                static uint8_t colp[0x40];
+                /* the tables are not loaded this early: point both at our own storage for the duration */
+                static float matrix[512];
+                uint64_t wslot = M64(G_BASE + 0x7f9278), mslot = M64(G_BASE + 0x7fa6d8);
+                float wkeep = MF32(wslot); uint64_t mkeep = M64(mslot);
+                for (int k = 0; k < 512; k++) matrix[k] = pick(-2.0f, 2.0f);
+                MF32(wslot) = pick(-1.0f, 1.5f);
+                M64(mslot) = (uint64_t)matrix;
+                M8((uint64_t)colp + 0x24) = (uint8_t)(rnd(3) ? rnd(0x23) : rnd(256));
+                M8((uint64_t)colp + 0x26) = (uint8_t)(rnd(3) ? rnd(0x23) : rnd(256));
+                callx(c, 0x36a3f8, (uint64_t)colp, 0, 0, 0, 0, 0, 0.0f);
+                uint32_t sv = rnd(3) ? (uint32_t)rnd(0x24) : (uint32_t)rnd(0x10000) | ((uint32_t)rnd(0x10000) << 16);
+                callx(c, 0x36a450, sv, 0, 0, 0, 0, 0, 0.0f);
+                callx(c, 0x36a478, sv, 0, 0, 0, 0, 0, 0.0f);
+                callx(c, 0x36a530, sv, 0, 0, 0, 0, 0, 0.0f);
+                MF32(wslot) = wkeep; M64(mslot) = mkeep;
+            }
+            /* ApplyCollision(CColPoint&, float&) against something fixed (physics10.rs): both forms, steep and flat normals */
+            {
+                static uint8_t colp[0x40], body[0x400];
+                static float imp[1];
+                uint64_t flag = M64(G_BASE + 0x7f9e28), flagkeep = M8(flag);
+                memcpy(body, ped, sizeof ped);
+                M8(flag) = (uint8_t)rnd(2);
+                M64((uint64_t)body + 0x58) = (M64((uint64_t)body + 0x58) & ~0xffull) | (rnd(2) ? 4u : (unsigned)(rnd(4) * 2));
+                M8((uint64_t)body + 0x59) = (uint8_t)(rnd(256) & (rnd(3) ? ~0x20u : ~0u));
+                M16((uint64_t)body + 0x182) = (uint16_t)(rnd(0x10000) & (rnd(3) ? ~4u : ~0u));
+                MF32((uint64_t)body + 0x100) = pick(-0.5f, 1.0f);
+                float scale = rnd(3) == 0 ? 0.3f : 6.0f;
+                for (int k = 0; k < 3; k++) MF32((uint64_t)body + 0x90 + 4 * k) = frnd(-1.0f, 1.0f) * scale;
+                for (int k = 0xa0; k < 0xd0; k += 4) MF32((uint64_t)body + k) = pick(-3.0f, 3.0f);
+                for (int k = 0; k < 0x24; k += 4) MF32((uint64_t)colp + k) = pick(-5.0f, 5.0f);
+                for (int k = 0x14; k < 0x20; k += 4) MF32((uint64_t)colp + k) = pick(-1.0f, 1.0f);
+                if (rnd(3) == 0) MF32((uint64_t)colp + 0x1c) = frnd(0.0f, 0.9f);
+                callx(c, 0x34dfb8, (uint64_t)body, (uint64_t)colp, (uint64_t)imp, 0, 0, 0, 0.0f);
+                M8(flag) = (uint8_t)flagkeep;
+            }
             /* ApplyCollisionAlt (physics7.rs): every vehicle kind, resting and fast contacts, both normal forms */
             {
                 static uint8_t colp[0x40], other[0x200], shared[0x200];
@@ -455,6 +494,62 @@ void port_test(CPU *c) {
                 c->x[5] = (uint64_t)tsum;
                 callx(c, 0x350148, (uint64_t)body, (uint64_t)other, (uint64_t)colp, (uint64_t)imp, (uint64_t)msum, 0, 0.0f);
                 M64(slot) = slotkeep;
+            }
+            /* ApplyFriction between two bodies (physics8.rs): all four pairs of turning and rigid bodies */
+            {
+                static uint8_t colp[0x40], one[0x200], two[0x200];
+                uint8_t *body[2] = {one, two};
+                float scale = rnd(3) == 0 ? 0.02f : 1.0f;
+                for (int k = 0; k < 0x24; k += 4) MF32((uint64_t)colp + k) = pick(-3.0f, 3.0f);
+                for (int k = 0x14; k < 0x20; k += 4) MF32((uint64_t)colp + k) = pick(-1.0f, 1.0f);
+                for (int b = 0; b < 2; b++) {
+                    memcpy(body[b], ped, sizeof one);
+                    for (int k = 0x10; k < 0x4c; k += 4) MF32((uint64_t)body[b] + k) = pick(-2.0f, 2.0f);
+                    for (int k = 0x90; k < 0xd0; k += 4) MF32((uint64_t)body[b] + k) = pick(-6.0f, 6.0f) * scale;
+                    for (int k = 0x108; k < 0x114; k += 4) MF32((uint64_t)body[b] + k) = pick(-1.0f, 1.0f);
+                    MF32((uint64_t)body[b] + 0xf0) = rnd(3) ? frnd(0.5f, 3000.0f) : frnd(0.5f, 4.0f);
+                    MF32((uint64_t)body[b] + 0xf4) = rnd(3) ? frnd(0.5f, 3000.0f) : frnd(0.5f, 4.0f);
+                    M64((uint64_t)body[b] + 0x58) = (rnd(2) ? 0x2000u : 0u) | (rnd(4) == 0 ? 4u : rnd(8));
+                }
+                callx(c, 0x351264, (uint64_t)one, (uint64_t)two, (uint64_t)colp, 0, 0, 0, rnd(3) ? pick(0.0f, 3.0f) : pick(-0.2f, 0.05f));
+            }
+            /* ApplyCollision between two bodies (physics9.rs): the response only, with every pair of turning and rigid bodies.
+               The standing-object part and flag bit 15 are left out, their callees need a loaded world. */
+            {
+                static uint8_t colp[0x40], one[0x800], two[0x800];
+                static float ia[1], ib[1];
+                uint8_t *body[2] = {one, two};
+                uint64_t cheatg = M64(G_BASE + 0x7f9e28);
+                uint8_t cheatkeep = *(uint8_t *)cheatg;
+                *(uint8_t *)cheatg = (uint8_t)(rnd(3) == 0);
+                float scale = rnd(3) == 0 ? (rnd(2) ? 0.03f : 0.006f) : 1.0f;
+                for (int k = 0; k < 0x24; k += 4) MF32((uint64_t)colp + k) = pick(-3.0f, 3.0f);
+                for (int k = 0x14; k < 0x20; k += 4) MF32((uint64_t)colp + k) = pick(-1.0f, 1.0f);
+                static const uint32_t kinds[] = {2, 4, 4, 4, 6, 6, 8};
+                for (int b = 0; b < 2; b++) {
+                    uint8_t *o = body[b];
+                    memcpy(o, ped, sizeof ped);
+                    for (int k = 0x10; k < 0x4c; k += 4) MF32((uint64_t)o + k) = pick(-2.0f, 2.0f);
+                    for (int k = 0x90; k < 0xd0; k += 4) MF32((uint64_t)o + k) = pick(-6.0f, 6.0f) * scale;
+                    for (int k = 0x108; k < 0x114; k += 4) MF32((uint64_t)o + k) = pick(-1.0f, 1.0f);
+                    MF32((uint64_t)o + 0xf0) = rnd(3) ? frnd(0.5f, 3000.0f) : rnd(2) ? frnd(0.5f, 4.0f) : frnd(1900.0f, 9000.0f);
+                    MF32((uint64_t)o + 0xf4) = rnd(3) ? frnd(0.5f, 3000.0f) : frnd(0.5f, 4.0f);
+                    MF32((uint64_t)o + 0x100) = pick(-0.5f, 1.0f);
+                    uint64_t fl = kinds[rnd(7)] | (rnd(2) ? 0x2000u : 0u) | (rnd(3) == 0 ? 0x40u : rnd(3) == 0 ? 0x20u : 0u);
+                    if (rnd(2)) fl |= 1ull << 33;
+                    if (rnd(4) == 0) fl |= 0x10;
+                    M64((uint64_t)o + 0x58) = fl; /* bit 15 (+0x59 bit 7) stays clear */
+                    M16((uint64_t)o + 0x182) = (uint16_t)(rnd(16) & (rnd(3) ? ~4u : ~0u));
+                    M16((uint64_t)o + 0x1f5) = (uint16_t)rnd(0x10000);
+                    M32((uint64_t)o + 0x3dc) = rnd(2) ? 0xb : rnd(16);
+                    M64((uint64_t)o + 0x5d8) = rnd(2) ? (uint64_t)body[!b] : 0;
+                }
+                /* the wheeled-contact flag of A, for the lighter-ped case */
+                if (rnd(2)) M8((uint64_t)one + 0x5c) |= 2;
+                *ia = pick(-3.0f, 3.0f); *ib = pick(-3.0f, 3.0f);
+                c->x[4] = (uint64_t)ib;
+                callx(c, 0x34e4e8, (uint64_t)one, (uint64_t)two, (uint64_t)colp, (uint64_t)ia, (uint64_t)ib, 0, 0.0f);
+                *(uint8_t *)cheatg = cheatkeep;
             }
             /* ApplyGravity (physics5.rs): plain fall, and the gravity cheat with a faked ground probe */
             {
