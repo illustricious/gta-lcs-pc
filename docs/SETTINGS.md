@@ -425,3 +425,12 @@ Faithful ports, no behaviour change (the handling override factors tried the sam
   One run with the removal of old sector models deferred and no second pass exited with a fatal error (not reproduced
   or traced). `world_fade` stays 0.
 - The earlier `LCS_WORLD_FADE_DBG=4` / `8` observations were not meaningful: the passes are 1 and 2, there is no 0.
+
+## Left-hand traffic: `left_hand_traffic` (experimental)
+
+The side of the road is not a setting of the game. A path link is a centre line with a direction and two lane
+counts; CCarCtrl places a car `(CCarPathLink::OneWayLaneOffset() + lane) * 5.0` metres to the right of that line.
+`left_hand_traffic=1` (lcs.ini or `--set left_hand_traffic 1`, default 0) negates the 5.0 at those places
+(`scale` kind 2 and two `set` entries in game/patches.toml, `rt_scale_f32` in game/shadows.c), so the same
+lanes are driven mirrored. Lane choice before a turn, parked cars, traffic light and sign models and road markings
+stay as built for right-hand traffic.

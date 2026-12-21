@@ -38,6 +38,7 @@ typedef struct Settings {
     int aniso;           /* anisotropic filtering level 1 (off) .. 16, applied to textures with mipmaps */
     int skid_fix;        /* clear the tyre "already skidding" mark before each wheel step */
     float spawn_fade;    /* seconds peds and cars take to fade in; 0 = the original behaviour */
+    int left_hand_traffic; /* 1 = AI cars drive on the left (mirrors the lane offset, rt_scale_f32 kind 2) */
 } Settings;
 static Settings cfg = {1, 28.0f, 1.0f, 0.0f, 1.0f, 1.0f, .fx = {0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f}, .skid_fix = 1, .spawn_fade = 0.5f, .aniso = 16};
 static char ini_path[600];
@@ -90,6 +91,8 @@ static const char *DEFAULT_INI =
     "; seconds peds and cars take to fade in when they appear (the game does it in 8 frames, and not at all for peds); 0 = original\n"
     "spawn_fade=0.5\n"
     "skid_fix=1\n"
+    "; 1 = traffic drives on the left, as in Indonesia, Japan or the UK (experimental); 0 = original\n"
+    "left_hand_traffic=0\n"
     "; 1 = the original zone-based hiding of world objects (trees and buildings can vanish when the camera moves a little); 0 = off, draws more\n"
     "pvs_culling=0\n"
     "; anisotropic filtering: 1 (off), 2, 4, 8 or 16 (sharper textures at a slant, e.g. roads)\n"
@@ -177,6 +180,7 @@ void tweaks_set(const char *line, const char *val) {
     else if (!strcmp(line, "world_fade")) cfg.world_fade = (float)atof(val);
     else if (!strcmp(line, "touch_controls")) cfg.touch_controls = atoi(val);
     else if (!strcmp(line, "skid_fix")) cfg.skid_fix = atoi(val);
+    else if (!strcmp(line, "left_hand_traffic")) cfg.left_hand_traffic = atoi(val) != 0;
     else if (!strcmp(line, "pvs_culling")) cfg.pvs_culling = atoi(val);
     else if (!strcmp(line, "anisotropy")) cfg.aniso = atoi(val) < 1 ? 1 : atoi(val) > 16 ? 16 : atoi(val);
     else if (!strcmp(line, "trainer")) cfg.trainer = atoi(val);
@@ -256,6 +260,7 @@ void tweaks_set_res_scale(float s) {
 int tweaks_radar_bottom(void) { return cfg.radar_bottom; }
 float tweaks_radar_scale(void) { return cfg.radar_scale; }
 int tweaks_touch_controls(void) { return cfg.touch_controls; }
+int tweaks_left_hand_traffic(void) { return cfg.left_hand_traffic; }
 float tweaks_camera_distance(void) { return cfg.camera_distance > 0 ? cfg.camera_distance : 1.0f; }
 void tweaks_set_camera_distance(float s) {
     cfg.camera_distance = s < 0.8f ? 0.8f : s > 1.6f ? 1.6f : s;

@@ -25,6 +25,7 @@ int tweaks_radar_bottom(void);
 float tweaks_radar_scale(void);
 float tweaks_fov_scale(void);
 int tweaks_touch_controls(void);
+int tweaks_left_hand_traffic(void);
 void tweaks_set_fov_scale(float s);
 float tweaks_camera_distance(void);
 void tweaks_set_camera_distance(float s);
