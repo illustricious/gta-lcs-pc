@@ -252,4 +252,5 @@ static inline uint64_t ushl_e(uint64_t v, int8_t sh, int bits) {
     return sh >= 0 ? v << sh : v >> -sh;
 }
 
+float rt_brake_scale(void); /* wheel brake force per frame follows the time step (game/shadows.c) */
 uint32_t rt_scale_f32(uint32_t bits, int kind); /* shadow distance literals x draw distance (rt/shadows.c) */

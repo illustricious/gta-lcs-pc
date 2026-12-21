@@ -462,6 +462,64 @@ void port_test(CPU *c) {
                 callx(c, 0x34dfb8, (uint64_t)body, (uint64_t)colp, (uint64_t)imp, 0, 0, 0, 0.0f);
                 M8(flag) = (uint8_t)flagkeep;
             }
+            /* GetSpeed and GetBoundRect (physics11.rs) */
+            {
+                static uint8_t body[0x400], info[0x40], sphere[0x20], matrix[0x40];
+                static uint64_t table[8];
+                uint64_t var = M64(G_BASE + 0x7f8fb0), keep = M64(var);
+                memcpy(body, ped, sizeof ped);
+                for (int k = 0x90; k < 0xd0; k += 4) MF32((uint64_t)body + k) = pick(-6.0f, 6.0f);
+                for (int k = 0x10; k < 0x50; k += 4) MF32((uint64_t)body + k) = pick(-4.0f, 4.0f);
+                M16((uint64_t)body + 0x7c) = (uint16_t)(1 + rnd(5));
+                table[M16((uint64_t)body + 0x7c)] = (uint64_t)info;
+                M64((uint64_t)info + 0x30) = (uint64_t)sphere;
+                for (int k = 0; k < 16; k += 4) MF32((uint64_t)sphere + k) = pick(-20.0f, 20.0f);
+                M64(var) = (uint64_t)table;
+                (void)matrix;
+                c->v[1].f[0] = pick(-5.0f, 5.0f); c->v[2].f[0] = pick(-5.0f, 5.0f);
+                callx(c, 0x54b9ac, (uint64_t)body, 0, 0, 0, 0, (uint64_t)matrix, pick(-5.0f, 5.0f));
+                callx(c, 0x347a44, (uint64_t)body, 0, 0, 0, 0, 0, 0.0f);
+                M64(var) = keep;
+            }
+            /* CCarCtrl pure helpers (carctrl.rs) */
+            {
+                static uint8_t body[0x400], nodes[40 * 0x14];
+                static uint64_t holder;
+                uint64_t var = M64(G_BASE + 0x7f9338), keep = M64(var);
+                for (int k = 0; k < 40; k++) {
+                    int16_t x = (int16_t)(rnd(2000) - 1000), y = (int16_t)(rnd(2000) - 1000);
+                    if (rnd(8) == 0) { x = (int16_t)M16((uint64_t)nodes + 4); y = (int16_t)M16((uint64_t)nodes + 6); }
+                    M16((uint64_t)nodes + k * 0x14 + 4) = (uint16_t)x; M16((uint64_t)nodes + k * 0x14 + 6) = (uint16_t)y;
+                }
+                holder = (uint64_t)nodes;
+                M64(var) = (uint64_t)&holder;
+                callx(c, 0x3b9bf8, rnd(40), rnd(40), rnd(40), 0, 0, 0, 0.0f);
+                M64(var) = keep;
+                M16((uint64_t)body + 0x7c) = rnd(2) ? 0x9e : (uint16_t)rnd(300);
+                callx(c, 0x3bc788, (uint64_t)body, 0, 0, 0, 0, 0, 0.0f);
+                c->v[1].f[0] = frnd(0.0f, 1.0f); c->v[2].f[0] = c->v[1].f[0] + frnd(0.0f, 2.0f); c->v[3].f[0] = pick(-0.5f, 1.5f);
+                callx(c, 0x3ba214, 0, 0, 0, 0, 0, 0, pick(-40.0f, 40.0f));
+            }
+            /* CCarCtrl bookkeeping (carctrl.rs): the two-slot recent list, the id test and the lane state */
+            {
+                static uint64_t list[2]; static uint32_t times[2], timer; static uint8_t info[0x200], obj[0x400];
+                static uint64_t infoptr;
+                uint64_t s_list = M64(G_BASE + 0x7faf00), s_times = M64(G_BASE + 0x7faf10), s_timer = M64(G_BASE + 0x7f9208), s_info = M64(G_BASE + 0x7f9608);
+                M64(G_BASE + 0x7faf00) = (uint64_t)list; M64(G_BASE + 0x7faf10) = (uint64_t)times;
+                M64(G_BASE + 0x7f9208) = (uint64_t)&timer; M64(G_BASE + 0x7f9608) = (uint64_t)&infoptr; infoptr = (uint64_t)info;
+                static const uint64_t ptrs[4] = {0, 0x1000, 0x2000, 0x3000};
+                list[0] = ptrs[rnd(4)]; list[1] = ptrs[rnd(4)]; times[0] = rnd(5); times[1] = rnd(5); timer = rnd(100000);
+                callx(c, 0x3bc7a8, ptrs[rnd(4)], 0, 0, 0, 0, 0, 0.0f);
+                callx(c, 0x3bc824, ptrs[rnd(4)], 0, 0, 0, 0, 0, 0.0f);
+                list[0] = ptrs[rnd(4)]; list[1] = ptrs[rnd(4)];
+                callx(c, 0x3bc854, 0, 0, 0, 0, 0, 0, 0.0f);
+                M16((uint64_t)info + 0x106) = (uint16_t)rnd(4); M16((uint64_t)info + 0x10a) = (uint16_t)rnd(4);
+                callx(c, 0x3ba1e4, rnd(5) | (rnd(8) == 0 ? 0x10000u : 0u), 0, 0, 0, 0, 0, 0.0f);
+                static uint32_t out[1];
+                M32((uint64_t)obj + 0x2cd) = rnd(0x10000);
+                callx(c, 0x3bc864, (uint64_t)obj, (uint64_t)out, 0, 0, 0, 0, 0.0f);
+                M64(G_BASE + 0x7faf00) = s_list; M64(G_BASE + 0x7faf10) = s_times; M64(G_BASE + 0x7f9208) = s_timer; M64(G_BASE + 0x7f9608) = s_info;
+            }
             /* ApplyCollisionAlt (physics7.rs): every vehicle kind, resting and fast contacts, both normal forms */
             {
                 static uint8_t colp[0x40], other[0x200], shared[0x200];

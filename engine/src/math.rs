@@ -218,7 +218,7 @@ fn limit_angle(mut a: f32) -> f32 {
     a
 }
 
-unsafe fn limit_radian(c: *mut Cpu, a: f32) -> f32 {
+pub(crate) unsafe fn limit_radian(c: *mut Cpu, a: f32) -> f32 {
     let a = if a.is_nan() { 0.0 } else { a };
     if a >= -PI && a < PI {
         return a;

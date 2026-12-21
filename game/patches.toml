@@ -54,7 +54,7 @@ hooks = [
     0x2e6ec8, 0x2e6fa4, 0x2e6fb4, 0x2ebd0c, 0x2ebd78, 0x2ebda4, 0x2ebdc8, 0x2ebde8,  # CAnimManager etc. (engine/src/animmgr.rs)
     0x2e9a88, 0x2e97e4, 0x2ea0ac, 0x2e9dc8,  # velocity extraction bone callbacks (engine/src/velocity.rs)
     0x34842c, 0x348484, 0x37359c, 0x373250, 0x347d78, 0x3321bc, 0x332418,
-    0x348688, 0x3506fc, 0x3508d0, 0x350af0, 0x350e70, 0x350148, 0x351264, 0x34e4e8, 0x34dfb8, 0x36a3f8, 0x36a450, 0x36a478, 0x36a530,  # CPhysical spring forces (engine/src/physics3.rs)
+    0x348688, 0x3506fc, 0x3508d0, 0x350af0, 0x350e70, 0x350148, 0x351264, 0x34e4e8, 0x34dfb8, 0x54b9ac, 0x347a44, 0x3bc788, 0x3ba214, 0x3b9bf8, 0x3ba1e4, 0x3bc7a8, 0x3bc824, 0x3bc854, 0x3bc864, 0x36a3f8, 0x36a450, 0x36a478, 0x36a530,  # CPhysical spring forces (engine/src/physics3.rs)
     0x348d74, 0x34a148, 0x349ff0, 0x34dd20, 0x34dd44,  # CPhysical control and collision records (engine/src/physics2.rs)  # entity lists (engine/src/worldadd.rs)
     0x355690, 0x3556e0, 0x355734, 0x355784, 0x3557d8, 0x355828, 0x33c7a0, 0x33c7c4, 0x352168,  # pool handles, queries (engine/src/worldq.rs)
     0x379950, 0x37a2ec, 0x377cd4,  # sector list scans (engine/src/worldq.rs)
@@ -103,6 +103,8 @@ scale = [
 set = [
     { addrs = [0x39b7dc, 0x39b7fc, 0x39b81c, 0x39bbbc], old = "0x200000u", new = "0x800000u" },
     { addrs = [0x39b4ec], old = "0x6000u", new = "0x30000u" },
+    # ProcessWheel: the rolling drag (no pedal) per frame follows the time step; the pedal brake is already held to the scaled grip limit (game/shadows.c rt_brake_scale)
+    { addrs = [0x4f76e4], old = "SET_S(8, V(8).f[0] / V(0).f[0])", new = "SET_S(8, V(8).f[0] / V(0).f[0] * rt_brake_scale())" },
     # left_hand_traffic: s10 also is a 5.0 m distance test at 0x3bb244, so the two lane multiplies are mirrored instead
     { addrs = [0x3bb1d8, 0x3bb278], old = "V(10).f[0]", new = "V(10).f[0] * __builtin_bit_cast(float, rt_scale_f32(0x3f800000u, 2))" },
 ]

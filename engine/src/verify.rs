@@ -13,6 +13,8 @@ pub enum Ret {
     X0,
     W0,
     S0,
+    /// s0..s3 together (a CRect returned in registers)
+    S4,
     None,
 }
 
@@ -62,6 +64,7 @@ pub unsafe fn port(c: *mut Cpu, original: unsafe extern "C" fn(*mut Cpu), ret: R
         Ret::X0 => ((*c).x[0], shadow.x[0]),
         Ret::W0 => ((*c).x[0] as u32 as u64, shadow.x[0] as u32 as u64),
         Ret::S0 => ((*c).v[0][0] as u32 as u64, shadow.v[0][0] as u32 as u64),
+        Ret::S4 => (fold4(&*c), fold4(&shadow)),
         Ret::None => (0, 0),
     };
     CALLS.fetch_add(1, Ordering::Relaxed);
@@ -95,6 +98,7 @@ pub unsafe fn port_mem(c: *mut Cpu, original: unsafe extern "C" fn(*mut Cpu), re
         Ret::X0 => ((*c).x[0], shadow.x[0]),
         Ret::W0 => ((*c).x[0] as u32 as u64, shadow.x[0] as u32 as u64),
         Ret::S0 => ((*c).v[0][0] as u32 as u64, shadow.v[0][0] as u32 as u64),
+        Ret::S4 => (fold4(&*c), fold4(&shadow)),
         Ret::None => (0, 0),
     };
     differ |= ours != other;
@@ -172,6 +176,7 @@ pub unsafe fn port_regions(c: *mut Cpu, original: unsafe extern "C" fn(*mut Cpu)
         Ret::X0 => ((*c).x[0], shadow.x[0]),
         Ret::W0 => ((*c).x[0] as u32 as u64, shadow.x[0] as u32 as u64),
         Ret::S0 => ((*c).v[0][0] as u32 as u64, shadow.v[0][0] as u32 as u64),
+        Ret::S4 => (fold4(&*c), fold4(&shadow)),
         Ret::None => (0, 0),
     };
     if differ || ours != other {
@@ -183,4 +188,9 @@ pub unsafe fn port_regions(c: *mut Cpu, original: unsafe extern "C" fn(*mut Cpu)
             rt_engine_mismatch(original as usize, ours, other);
         }
     }
+}
+
+fn fold4(c: &Cpu) -> u64 {
+    let w = |n: usize| c.v[n][0] as u32 as u64;
+    ((w(0) << 32) | w(1)) ^ ((w(2) << 32) | w(3)).rotate_left(17)
 }

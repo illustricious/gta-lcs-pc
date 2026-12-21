@@ -37,10 +37,11 @@ typedef struct Settings {
     int pvs_culling;     /* 1 = the original per-zone visibility culling of world instances (hides trees and buildings when the camera moves); 0 = off */
     int aniso;           /* anisotropic filtering level 1 (off) .. 16, applied to textures with mipmaps */
     int skid_fix;        /* clear the tyre "already skidding" mark before each wheel step */
+    float traffic_range; /* car/ped spawn distance factor (1.0 = original; larger spreads the same cars farther out) */
     float spawn_fade;    /* seconds peds and cars take to fade in; 0 = the original behaviour */
     int left_hand_traffic; /* 1 = AI cars drive on the left (mirrors the lane offset, rt_scale_f32 kind 2) */
 } Settings;
-static Settings cfg = {1, 28.0f, 1.0f, 0.0f, 1.0f, 1.0f, .fx = {0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f}, .skid_fix = 1, .spawn_fade = 0.5f, .aniso = 16};
+static Settings cfg = {1, 28.0f, 1.0f, 0.0f, 1.0f, 1.0f, .fx = {0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f}, .skid_fix = 1, .spawn_fade = 0.5f, .traffic_range = 1.0f, .aniso = 16};
 static char ini_path[600];
 
 static const char *DEFAULT_INI =
@@ -107,6 +108,9 @@ static const char *DEFAULT_INI =
     "hud_money=1\n"
     "hud_health=1\n"
     "hud_armour=1\n"
+    "\n"
+    "; spawn distance of cars and peds: 1.0 = original density around you; above 1 the same cars are spread farther out\n"
+    "traffic_range=1.0\n"
     "\n"
     "; draw distance: 1.0 = original, up to 3.0 (vehicles, peds, small objects, far clip)\n"
     "draw_distance=2.0\n"
@@ -184,6 +188,7 @@ void tweaks_set(const char *line, const char *val) {
     else if (!strcmp(line, "pvs_culling")) cfg.pvs_culling = atoi(val);
     else if (!strcmp(line, "anisotropy")) cfg.aniso = atoi(val) < 1 ? 1 : atoi(val) > 16 ? 16 : atoi(val);
     else if (!strcmp(line, "trainer")) cfg.trainer = atoi(val);
+    else if (!strcmp(line, "traffic_range")) cfg.traffic_range = (float)atof(val);
     else if (!strcmp(line, "spawn_fade")) cfg.spawn_fade = (float)atof(val);
     else if (!strcmp(line, "draw_distance")) cfg.draw_distance = (float)atof(val);
     else if (!strcmp(line, "res_scale")) cfg.res_scale = (float)atof(val);
@@ -611,7 +616,7 @@ void tweaks_apply(CPU *c) {
         { void lcs_set_skid_fix(int on); lcs_set_skid_fix(cfg.skid_fix); }
         { void lcs_set_spawn_fade(float s); lcs_set_spawn_fade(cfg.spawn_fade); }
         { void lcs_set_generation_scale(float s); const char *g = getenv("LCS_GEN"); /* tests: override */
-          lcs_set_generation_scale(g ? (float)atof(g) : cfg.draw_distance); }
+          lcs_set_generation_scale(g ? (float)atof(g) : cfg.traffic_range); }
         if (rt_verbose) vehicle_diag();
         { void lcs_set_far_clip_scale(float s); const char *e = getenv("LCS_FAR");
           /* tests: LCS_FAR overrides the factor */

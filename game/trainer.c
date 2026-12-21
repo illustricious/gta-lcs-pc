@@ -166,6 +166,7 @@ static int pool_scan(unsigned char *used) {
     return (int)n;
 }
 
+static uint64_t last_spawned;
 static void spawn_vehicle(CPU *c, int model) {
     uint64_t ped = player_ped(c);
     if (!ped) return;
@@ -195,6 +196,7 @@ static void spawn_vehicle(CPU *c, int model) {
         const char *where = fabsf(ahead) >= fabsf(side) ? (ahead >= 0 ? "AHEAD" : "BEHIND") : (side >= 0 ? "TO YOUR RIGHT" : "TO YOUR LEFT");
         if (rt_verbose) rt_log("trainer: vehicle slot %d at %.1f,%.1f,%.1f (player %.1f,%.1f,%.1f) model %d flags %08x\n", i, MF32(v + 0x40), MF32(v + 0x44), MF32(v + 0x48),
                                MF32(ped + 0x40), MF32(ped + 0x44), MF32(ped + 0x48), (int)MS16(v + 0x7c), M32(v + 0x1c0));
+        last_spawned = v;
         char s[64]; snprintf(s, sizeof s, "SPAWNED %.0f M %s", dist, where); say(s);
         return;
     }
@@ -227,8 +229,64 @@ static void test_keys(void) {
     }
 }
 
+/* LCS_CAR_TEST=<model> (tests): spawn a car, push it forward once it has settled and log its motion against game time, to
+ * compare frame rates. The sums use the engine's own time step (1.0 = 20 ms of game time). */
+static void car_test(CPU *c) {
+    const char *m = getenv("LCS_CAR_TEST");
+    if (!m || plat.in_ui || plat.loading_visible) return;
+    static double t; static int phase; static double next_log; static int waited;
+    if (!player_ped(c)) return;
+    if (phase == 0 && ++waited < 300) return;
+    t += MF32(G_BASE + 0x8722dc) * 0.02;
+    if (phase == 0) { spawn_vehicle(c, atoi(m)); if (!last_spawned) return; phase = getenv("LCS_CAR_DRIVE") ? 10 : 1; t = 0; return; }
+    uint64_t v = last_spawned;
+    if (phase >= 10) { /* LCS_CAR_DRIVE=1: the player walks to the car, gets in, accelerates to 0.4 and brakes with the S key */
+        extern bool test_held[];
+        static double t_mark; static float bx, by; static int step;
+        int kW = SDL_SCANCODE_W, kS = SDL_SCANCODE_S, kF = SDL_SCANCODE_F;
+        uint64_t ped = player_ped(c);
+        float spd = sqrtf(MF32(v + 0x90) * MF32(v + 0x90) + MF32(v + 0x94) * MF32(v + 0x94));
+        if (phase == 10) {
+            float dx = MF32(v + 0x40) - MF32(ped + 0x40), dy = MF32(v + 0x44) - MF32(ped + 0x44);
+            test_held[kW] = 1;
+            if (dx * dx + dy * dy < 2.2f * 2.2f) { test_held[kW] = 0; phase = 11; t_mark = t; }
+            else if (t > 15) { test_held[kW] = 0; phase = 3; rt_log("cartest drive: never reached the car\n"); }
+        } else if (phase == 11) {
+            test_held[kF] = (t - t_mark) < 0.15;
+            CPU keep = *c; uint64_t pv = rt_invoke(c, G_BASE + FN_FIND_PLAYER_VEHICLE, 0); *c = keep;
+            if (pv) { phase = 12; t_mark = t; }
+            else if (t - t_mark > 3.0) t_mark = t; /* try the key again */
+            else if (t - t_mark > 2.0) test_held[kF] = 0;
+        } else if (phase == 12) {
+            if (t - t_mark > 2.0) { phase = 13; t_mark = t; }
+        } else if (phase == 13) {
+            test_held[kW] = 1;
+            if (spd >= 0.4f || t - t_mark > 12.0) { test_held[kW] = 0; test_held[kS] = 1; phase = 14; t_mark = t; bx = MF32(v + 0x40); by = MF32(v + 0x44); step = 0;
+                rt_log("cartest brake at t=%.2f speed=%.3f (%.2f s of throttle) step %.3f\n", t, spd, t - 0, MF32(G_BASE + 0x8722dc)); }
+        } else if (phase == 14) {
+            if (t - t_mark >= step * 0.25) {
+                float dx = MF32(v + 0x40) - bx, dy = MF32(v + 0x44) - by;
+                rt_log("cartest brake dt=%.2f dist=%.2f speed=%.4f\n", t - t_mark, sqrtf(dx * dx + dy * dy), spd); step++;
+            }
+            if (spd < 0.003f || t - t_mark > 8.0) { test_held[kS] = 0; phase = 3; rt_log("cartest done\n"); }
+        }
+        return;
+    }
+    if (phase == 1 && t >= 4.0) {
+        MF32(v + 0x90) = -MF32(v + 0x20) * 0.3f; MF32(v + 0x94) = -MF32(v + 0x24) * 0.3f; MF32(v + 0x98) = 0;
+        phase = 2; next_log = t;
+    }
+    if (phase == 2 && t >= next_log) {
+        float sp = sqrtf(MF32(v + 0x90) * MF32(v + 0x90) + MF32(v + 0x94) * MF32(v + 0x94));
+        rt_log("cartest t=%.2f pos=%.2f,%.2f z=%.3f speed=%.4f health=%.0f\n", t - 4.0, MF32(v + 0x40), MF32(v + 0x44), MF32(v + 0x48), sp, MF32(v + 0x1f4));
+        next_log += 0.5;
+        if (t - 4.0 > 12.0) phase = 3;
+    }
+}
+
 void trainer_tick(CPU *c) {
     test_keys();
+    car_test(c);
     if (!pending.type) return;
     int type = pending.type;
     pending.type = 0;

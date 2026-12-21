@@ -244,13 +244,15 @@ static int act_held(const bool *ks, int k) {
 /* tests: --key FROM TO NAME holds a key for the per-action bindings between two frames (counted here) */
 static struct { unsigned from, to; int sc; } kscript[16];
 static int nkscript;
+bool test_held[SDL_SCANCODE_COUNT]; /* tests (trainer.c car_test): keys held by the harness */
 static void actions_frame(const bool *ks_in) {
     static unsigned fno;
     bool ks_local[SDL_SCANCODE_COUNT];
     const bool *ks = ks_in;
     fno++;
-    if (nkscript) {
+    if (nkscript || getenv("LCS_CAR_TEST")) {
         memcpy(ks_local, ks_in, sizeof ks_local);
+        for (int i = 0; i < SDL_SCANCODE_COUNT; i++) ks_local[i] |= test_held[i];
         for (int i = 0; i < nkscript; i++) if (fno >= kscript[i].from && fno < kscript[i].to) ks_local[kscript[i].sc] = 1;
         ks = ks_local;
     }

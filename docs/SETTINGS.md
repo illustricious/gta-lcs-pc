@@ -434,3 +434,17 @@ counts; CCarCtrl places a car `(CCarPathLink::OneWayLaneOffset() + lane) * 5.0` 
 (`scale` kind 2 and two `set` entries in game/patches.toml, `rt_scale_f32` in game/shadows.c), so the same
 lanes are driven mirrored. Lane choice before a turn, parked cars, traffic light and sign models and road markings
 stay as built for right-hand traffic.
+
+## Traffic density: `traffic_range`; car handling at high frame rates (21 Dec 2026)
+- `traffic_range` (lcs.ini or `--set traffic_range N`, default 1.0) is the factor for the car and ped spawn and removal
+  distances (CCamera+0xf4, see "Traffic and pedestrian range" above). It used to follow `draw_distance` (capped at 2.5), which
+  spread the same number of cars over a larger area and left the street around the player empty (8.9 -> 6.6 cars within
+  80 units at 2x). `draw_distance` no longer touches it; `LCS_GEN=<factor>` still overrides it.
+- `CVehicle::ProcessWheel` (0x4f7414) held the rolling drag of a car without a pedal press to a per-frame constant, while the
+  grip limit it is compared with is multiplied by the time step. At 120 fps an unoccupied car stopped in 8 units instead of
+  25 at 30 fps. `game/patches.toml` (0x4f76e4) multiplies the drag by `rt_brake_scale()` (game/shadows.c, 1.0 at the 30 fps
+  step). The pedal brake is already held to the scaled grip limit and is left alone: a first version scaled it too and made
+  braking at 120 fps three times too weak.
+- Checked with `LCS_CAR_TEST=130 LCS_CAR_DRIVE=1` (the player walks to the car, gets in, accelerates to 0.4 and holds S):
+  distance travelled 0.26 s into braking is 4.5 / 4.2 / 4.3 at 30 / 60 / 120 fps. `LCS_NO_RATEFIX=1` turns the fix off.
+- Not fixed yet: Leone's health draining fast at 120 fps in the gas station mission (cause not found), bikes (`ProcessBikeWheel`).
