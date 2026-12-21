@@ -717,6 +717,10 @@ static void scripted_input(unsigned frame) {
         } else if (script[i].button >= 0) {
             unsigned at = script[i].frame + (script[i].rel ? frontend_first_frame() : 0);
             if (script[i].rel && !frontend_first_frame()) continue; /* menu not drawn yet */
+            if (script[i].button == B_COUNT) { /* --mback: what releasing Esc does */
+                if (frame == at && !frontend_back(cpu)) gta("onBackButtonPressed", 0, 0, 0, 0, 0);
+                continue;
+            }
             if (frame == at) button(script[i].button, 1);
             if (frame == at + hold) button(script[i].button, 0);
         } else {
@@ -845,6 +849,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--mpress") && i + 2 < argc && nscript < 64) { /* frame relative to the first menu draw */
             script[nscript].frame = (unsigned)atoi(argv[i + 1]); script[nscript].axis = -1; script[nscript].rel = 1; script[nscript++].button = atoi(argv[i + 2]) % B_COUNT;
             i += 2;
+        }
+        else if (!strcmp(argv[i], "--mback") && i + 1 < argc && nscript < 64) { /* Esc, relative like --mpress */
+            script[nscript].frame = (unsigned)atoi(argv[++i]); script[nscript].axis = -1; script[nscript].rel = 1; script[nscript++].button = B_COUNT;
         }
         else if (!strcmp(argv[i], "--press") && i + 2 < argc && nscript < 64) {
             script[nscript].frame = (unsigned)atoi(argv[i + 1]); script[nscript].axis = -1; script[nscript++].button = atoi(argv[i + 2]) % B_COUNT;

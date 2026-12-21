@@ -47,7 +47,12 @@ static int root_menu(void) {
     return 0;
 }
 static int engine_page(int s) { return s == 5 || s == 6 || s == 68 || s == 7; } /* Audio, Display, Game settings, Language */
-static int game_page(void) { int s = MS32(MENU + SCREEN); return menu_gate() && (s == 2 || s == 41 || engine_page(s)); }
+/* The save slot lists (Load 8, Delete 9) and the yes/no dialogs that the menu leads to. They keep the engine's own
+ * logic: the host draws them, puts its selection in the engine's (MENU+0xc) and presses the pad button. */
+static int slot_page(int s) { return s == 8 || s == 9; }
+static int dialog_page(int s) { return s == 10 || s == 11 || s == 12 || s == 42; }
+static int stock_page(int s) { return slot_page(s) || dialog_page(s); }
+static int game_page(void) { int s = MS32(MENU + SCREEN); return menu_gate() && (s == 2 || s == 41 || engine_page(s) || stock_page(s)); }
 static int host_active(void) { return root_menu() || game_page(); }
 /* The engine may select the root page before dismissing its title/legal
  * screens. Only take input after that page has actually been rendered. */
@@ -58,7 +63,7 @@ static int input_root(void) { return host_active() && root_drawn && plat.frames-
  * the engine's own aScreens table and driven through the native selection + A button, so each action
  * (save, load, new game, ...) runs the original code. Help/Brief/Stats and the leaf settings pages
  * stay native. */
-enum { K_PAGE, K_SUB, K_RESUME, K_NATIVE, K_BACK, K_VALUE, K_BIND, K_RESET, K_ENGINE, K_ACT, K_ACT_CLEAR, K_MAP };
+enum { K_PAGE, K_SUB, K_RESUME, K_NATIVE, K_BACK, K_VALUE, K_BIND, K_RESET, K_ENGINE, K_ACT, K_ACT_CLEAR, K_MAP, K_STOCK };
 typedef struct Row { const char *label; int kind; int arg; } Row;
 enum { S_FPS, S_VSYNC, S_DRAW, S_RES, S_RADAR, S_MODE, S_FOCUS, S_RADAR_SIZE, S_FOV, S_CAMDIST, S_COUNT };
 enum { S_LOOK = 40, S_FX0 /* 41..46 */, S_HUD0 = 50 /* 50..54 */, S_HUDSTYLE = 60 };
@@ -106,6 +111,7 @@ static int capture_btn = -1, scroll_top;
 static Row game_rows[12]; static char game_labels[12][40]; static int game_count, game_built;
 static int sub, resume_sub, keep_key = -1;
 static unsigned native_release;
+static int native_id;
 extern void host_native_button(int id, int down);
 
 /* Menu sounds: the engine's own front-end sounds, the same calls its menu code makes
@@ -313,9 +319,10 @@ static void build_engine_rows(CPU *c) {
         eng_count++;
     }
 }
+static Row stock_rows[12]; static char stock_labels[12][200], question[200]; static int stock_count, stock_screen = -1;
 /* CFont::PrintString capture */
 static int font_capture, ncaps;
-static struct { float x, y; char s[96]; } caps[96];
+static struct { float x, y; char s[200]; } caps[96];
 extern void G_4772fc_orig(CPU *c);
 void G_4772fc(CPU *c) {
     if (!font_capture) { G_4772fc_orig(c); return; }
@@ -365,6 +372,43 @@ static void engine_values(CPU *c) {
     }
     *c = saved;
 }
+/* Dialog rows come from aScreens. Slot names exist only as printed text: they are the captured strings that share one
+ * x position (the title is printed elsewhere), top to bottom. The two cloud slots after them are left out. */
+static void build_stock_rows(CPU *c, int s) {
+    stock_screen = s; stock_count = 0; question[0] = 0;
+    if (dialog_page(s)) {
+        for (int i = 0; i < 4; i++) {
+            uint64_t e = ASCREENS + (uint64_t)s * SCREEN_STRIDE + ENTRY_BASE + i * ENTRY_STRIDE;
+            if (!M8(e)) break;
+            if (MS32(e - 4) == 1) { gxt_label(c, e, question, sizeof question); continue; }
+            if (s == 42 && i == 3) continue; /* BACK does what NO does */
+            gxt_label(c, e, stock_labels[stock_count], sizeof stock_labels[0]);
+            stock_rows[stock_count] = (Row){stock_labels[stock_count], K_STOCK, i}; stock_count++;
+        }
+        return;
+    }
+    int best = -1, most = 0;
+    for (int k = 0; k < ncaps; k++) {
+        int n = 0;
+        for (int j = 0; j < ncaps; j++) n += fabsf(caps[j].x - caps[k].x) < 1.0f;
+        if (n > most) { most = n; best = k; }
+    }
+    float after = -1e9f;
+    while (best >= 0 && stock_count < 7) {
+        int next = -1;
+        for (int k = 0; k < ncaps; k++)
+            if (fabsf(caps[k].x - caps[best].x) < 1.0f && caps[k].y > after + 1.0f && (next < 0 || caps[k].y < caps[next].y)) next = k;
+        if (next < 0) break;
+        after = caps[next].y;
+        snprintf(stock_labels[stock_count], sizeof stock_labels[0], "%s", caps[next].s);
+        stock_rows[stock_count] = (Row){stock_labels[stock_count], K_STOCK, stock_count}; stock_count++;
+    }
+    stock_rows[stock_count++] = (Row){"BACK", K_BACK, 0};
+}
+static void press_native(int button) {
+    if (native_release) return;
+    host_native_button(button, 1); native_id = button; native_release = plat.frames + 2;
+}
 static void engine_adjust(CPU *c, int i, int dir) {
     CPU saved = *c;
     M32(MENU + 0xc) = i;
@@ -375,7 +419,7 @@ static void engine_adjust(CPU *c, int i, int dir) {
     if (action >= 18 && action <= 24) { /* language rows: CMenuManager::ChangeLanguage(action - 18): 0 English, 1 French, 2 German ... */
         if (dir > 0) { M8(PREFS_LANGUAGE_BY_USER) = 1; rt_invoke(c, G + 0x526fdc, 2, MENU, (uint64_t)(action - 18)); eng_screen = -1; }
     } else if (action == 102) { /* RESTORE DEFAULTS: the engine handles it on its own A press for this row */
-        if (dir > 0) { host_native_button(0, 1); native_release = plat.frames + 2; }
+        if (dir > 0) press_native(0);
     } else if (slider >= 0) { c->v[0].f[0] = (float)dir; rt_invoke(c, G + 0x532654, 1, MENU); }
     else {
         if (onoff >= 0) rt_invoke(c, G + 0x53204c, 1, MENU);
@@ -422,6 +466,8 @@ static int cur_rows(const Row **out);
  * own rows on the right. Returns 0 at the root, where the left list is the current one. */
 static int parent_rows(const Row **out, int *sel) {
     int s = MS32(MENU + SCREEN);
+    if (stock_page(s) && s != 42) { *out = game_rows; *sel = s == 8 || s == 11 ? 1 : s == 10 ? 0 : 2; return game_count; }
+    if (s == 42) { *sel = root_index(K_PAGE, 42); return root_rows(root_ctx, out); }
     if (s == 41 && (sub == 2 || sub == 3)) { *out = settings_rows; *sel = sub - 2; return SETTINGS_COUNT; }
     if (s == 41 && (sub == 6 || sub == 7)) { *out = settings_rows; *sel = sub; return SETTINGS_COUNT; }
     if (s == 41 && (sub == 4 || sub == 5)) { *out = controls_rows; *sel = sub - 4; return CONTROLS_COUNT; }
@@ -452,6 +498,7 @@ static int map_row_selected(void) {
 static int cur_rows(const Row **out) {
     int s = MS32(MENU + SCREEN);
     if (s == 2) { *out = game_rows; return game_count; }
+    if (stock_page(s)) { *out = stock_rows; return stock_screen == s ? stock_count : 0; }
     if (engine_page(s)) { *out = eng_rows; return eng_count; }
     if (s == 41 && sub == 3) { *out = controls_rows; return CONTROLS_COUNT; }
     if (s == 41 && sub == 4) { *out = foot_rows; return (int)(sizeof foot_rows / sizeof foot_rows[0]); }
@@ -469,8 +516,8 @@ static int view_key(void) { return MS32(MENU + SCREEN) * 8 + sub; }
 static void sync_selection(void) {
     int s = MS32(MENU + SCREEN);
     if (s != 2) game_built = 0;
-    if (view_key() != last_screen) { last_screen = view_key(); if (keep_key == last_screen) keep_key = -1; else selection = 0; }
-    if (selection >= rows()) selection = 0;
+    if (view_key() != last_screen) { last_screen = view_key(); if (keep_key == last_screen) keep_key = -1; else selection = 0; } /* a dialog starts on NO, its first row */
+    if (selection >= rows() && rows() > 0) selection = 0;
     if (selection < scroll_top) scroll_top = selection;
     if (selection >= scroll_top + VISIBLE_ROWS) scroll_top = selection - VISIBLE_ROWS + 1;
     if (rows() <= VISIBLE_ROWS) scroll_top = 0;
@@ -497,7 +544,12 @@ static void native_back(CPU *c) {
     *c = saved;
 }
 static void go_back(CPU *c) {
-    if (capture_btn >= 0) capture_btn = -1;
+    int screen = MS32(MENU + SCREEN);
+    if (dialog_page(screen)) { /* NO is the first answer on every dialog */
+        if (stock_screen == screen && stock_count) { M32(MENU + 0xc) = stock_rows[0].arg; press_native(0); }
+    }
+    else if (slot_page(screen)) press_native(1);
+    else if (capture_btn >= 0) capture_btn = -1;
     else if (capture_act >= 0) capture_act = -1;
     else if (sub == 4 || sub == 5) set_sub(3, sub - 4); /* back to CONTROLS, on the row that opened the page */
     else if (sub) set_sub(0, sub == 2 ? 0 : sub == 3 ? 1 : sub); /* settings row that opened the page */
@@ -536,6 +588,7 @@ static void activate(CPU *c) {
     case K_ACT: capture_act = x->arg; break;
     case K_ACT_CLEAR: host_act_clear(x->arg); break;
     case K_MAP: break;
+    case K_STOCK: M32(MENU + 0xc) = x->arg; press_native(0); break;
     case K_RESET: {
         host_bind_reset(); char v[32], k[32];
         for (int i = 0; i < 14; i++) { snprintf(k, sizeof k, "bind_%d", i); snprintf(v, sizeof v, "%d", host_bind_get(i, 0)); tweaks_save(k, v); }
@@ -546,7 +599,7 @@ static void activate(CPU *c) {
     *c = saved;
 }
 static void release_native(void) {
-    if (native_release && plat.frames >= native_release) { host_native_button(0, 0); native_release = 0; }
+    if (native_release && plat.frames >= native_release) { host_native_button(native_id, 0); native_release = 0; }
 }
 int frontend_button(CPU *c, int b, int down) {
     if (rt_verbose) rt_log("frontend: button %d %s page=%d sub=%d drawn=%d row=%d\n", b, down?"down":"up", MS32(MENU+SCREEN), sub, root_drawn, selection);
@@ -557,11 +610,12 @@ int frontend_button(CPU *c, int b, int down) {
     if (!input_root()) return 0;
     if (b != 0 && b != 1 && b != 8 && b != 9 && b != 10 && b != 11) return 0;
     int s = MS32(MENU + SCREEN);
-    if (b == 1 && !sub && s != 2 && s != 41 && !engine_page(s)) { end_pause_map(c); return 0; } /* native Back still closes the pause menu */
+    if (b == 1 && !sub && s != 2 && s != 41 && !engine_page(s) && !stock_page(s)) { end_pause_map(c); return 0; } /* native Back still closes the pause menu */
     consumed_buttons |= mask;
     sync_selection();
     if (s == 2) build_game_rows(c);
     const Row *r; int n = cur_rows(&r);
+    if (!n) return 1; /* a slot page before its first draw */
     if (engine_page(s)) build_engine_rows(c);
     int is_value = selection < n && (r[selection].kind == K_VALUE || r[selection].kind == K_ENGINE);
     if (b == 1) go_back(c);
@@ -620,7 +674,11 @@ int frontend_title(void) {
     return (s == 51 || s == 52 || s == 69) && M8(G + 0x9ec7aa); /* renderedTapToContinue */
 }
 int frontend_back(CPU *c) {
-    if (input_root() && (sub || MS32(MENU + SCREEN) == 2 || MS32(MENU + SCREEN) == 41 || engine_page(MS32(MENU + SCREEN)))) { sync_selection(); go_back(c); return 1; }
+    int s = MS32(MENU + SCREEN);
+    if (input_root() && (sub || s == 2 || s == 41 || engine_page(s) || stock_page(s))) { sync_selection(); go_back(c); return 1; }
+    /* The pages still drawn by the engine ignore Android's Back outside the pause menu (Esc did nothing there), but
+     * they do take the pad's B. */
+    if (menu_gate() && !host_active()) { press_native(1); return 1; }
     if (map_active && !input_root()) end_pause_map(c);
     else if (map_active && root_ctx == 52) end_pause_map(c);
     return 0;
@@ -651,6 +709,7 @@ int frontend_wheel(CPU *c, float dy) {
         }
     }
     int n = rows();
+    if (!n) return 1;
     selection = (selection + (dy > 0 ? n - 1 : 1)) % n; ui_sound(SND_MOVE);
     return 1;
 }
@@ -761,7 +820,7 @@ static void draw_list(CPU *c, const Row *items, int count, int sel, int top, flo
     if (x0 > 0) rect(c, PANEL + 2, 0, 640 - PANEL - 2, 448, 0xff161616); /* the right pane: a plain panel under the list */
     int last = top + VISIBLE_ROWS < count ? top + VISIBLE_ROWS : count;
     for (int i = top; i < last; i++) {
-        float y = row_top() + (i - top) * row_step(), h = row_step() - 5;
+        float step = count >= 5 ? 26.0f : 40.0f, y = (count >= 5 ? 168.0f : 190.0f) + (i - top) * step, h = step - 5;
         if (i == sel) {
             /* native-style highlight: a white band that fades out to the right, with dark red text */
             float solid = width * 0.55f;
@@ -771,7 +830,8 @@ static void draw_list(CPU *c, const Row *items, int count, int sel, int top, flo
             rect(c, lx, y, 3, h, 0xff000099);
         }
         unsigned col = i == sel ? 0xff2424a7 : live ? 0xffffffff : 0xff9a9a9a;
-        float ts = count > 4 ? .60f : .77f, ty = y + (count > 4 ? 4 : 8);
+        int small = count >= 5; /* each list has its own row height: the 8 pause rows would not fit at the large one */
+        float ts = small ? .60f : .77f, ty = y + (small ? 4 : 8);
         if (i == sel) drop_color(c, 0x00000000); /* native highlight text has no shadow */
         text(c, items[i].label, lx + 12, ty, ts, col);
         if (i == sel) drop_color(c, 0xff000000);
@@ -814,7 +874,7 @@ void G_527bf4(CPU *c) {
     /* The native draw also advances frontend fades, retires the splash and
      * initialises text/UI state. Keep those side effects before repainting
      * the layout; native submenus depend on them. */
-    font_capture = engine_page(MS32(MENU + SCREEN)); ncaps = 0; /* engine pages: record their text, draw it ourselves */
+    font_capture = engine_page(MS32(MENU + SCREEN)) || slot_page(MS32(MENU + SCREEN)); ncaps = 0; /* engine pages: record their text, draw it ourselves */
     G_527bf4_orig(c);
     font_capture = 0;
     *c = saved;
@@ -823,8 +883,10 @@ void G_527bf4(CPU *c) {
     last_root_frame = plat.frames;
     int screen = MS32(MENU + SCREEN);
     if (resume_sub && root_menu()) { set_sub(resume_sub, 0); resume_sub = 0; }
+    if (screen == 2 || stock_page(screen)) build_game_rows(c);
+    if (stock_page(screen)) build_stock_rows(c, screen);
+    else stock_screen = -1;
     sync_selection();
-    if (screen == 2) build_game_rows(c);
     if (engine_page(screen)) { build_engine_rows(c); engine_values(c); }
     else eng_screen = -1;
     dump_screens(c);
@@ -842,7 +904,8 @@ void G_527bf4(CPU *c) {
     if (!show_map) sprite(c, M64(MENU + 0x140), PANEL + 10, (448-artwork_h)*.5f, 350, artwork_h * 350.0f / 406.0f, 0xffffffff);
     /* In the pause menu the map mode stays on (it also replaces the native page's gamepad icons with the map's,
      * which strip_capture hides); the map itself is drawn only while the MAP row is highlighted. */
-    if (root_ctx == 52 && draw_pause_map(c, show_map)) {
+    if (stock_page(screen)) end_pause_map(c); /* an active map takes the B press these pages are left with */
+    else if (root_ctx == 52 && draw_pause_map(c, show_map)) {
         strip_capture(); /* the map screen's gamepad hints (queued text and icons) land on the bottom edge: keep what is under them */
         call(c, 0x476f1c); /* the map's legend text is queued: flush it now so the panel can cover it */
     }
@@ -870,7 +933,11 @@ void G_527bf4(CPU *c) {
         const Row *pre; int pn = selection < count ? preview_rows(&items[selection], &pre) : 0;
         if (pn) draw_list(c, pre, pn, -1, 0, PANEL, 0); /* what the highlighted row opens */
     }
-    int can_back = sub || screen == 2 || screen == 41 || engine_page(screen);
+    if (stock_page(screen)) { /* heading of a slot list, or the question of a dialog */
+        const char *head = screen == 8 ? "LOAD GAME" : screen == 9 ? "DELETE SAVE DATA" : question;
+        text(c, head, PANEL + 33, dialog_page(screen) ? 100.0f : 128.0f, dialog_page(screen) ? .46f : .62f, 0xffffffff);
+    }
+    int can_back = sub || screen == 2 || screen == 41 || engine_page(screen) || stock_page(screen);
     float fy = 426.0f - 15.0f * (can_back ? 2 : 1);
     int pad = plat.pad_input; /* hints follow the device that was used last */
     if (capture_btn >= 0) { text(c, "PRESS A KEY   ESC CANCEL", 26, fy, .40f, 0xffbfbfbf); fy += 15; }
@@ -882,6 +949,7 @@ void G_527bf4(CPU *c) {
     text(c, pad ? "A   CONFIRM" : "ENTER   CONFIRM", 26, fy, .40f, 0xffbfbfbf); fy += 15;
     if (can_back) text(c, pad ? "B   BACK" : "ESC   BACK", 26, fy, .40f, 0xffbfbfbf);
     call(c, 0x476f1c); /* draw/flush text before stack-backed strings go away */
+    if (!(root_ctx == 52 && map_active)) strip_capture(); /* the engine's pad hint icons come after this: cover them */
     *c = saved;
 }
 
@@ -1028,7 +1096,7 @@ static void strip_restore(void) {
 void frontend_present(void) {
     /* The pause pane shows only the live map: no copy of the last game frame (it flashed as a frozen
     * snapshot before the map appeared and cost a full-screen copy every gameplay frame). */
-    if (host_active() && root_ctx == 52 && map_active) strip_restore();
+    if (host_active()) strip_restore();
 }
 /* The pause menu's right pane shows the engine's own map (CRadar::DrawRadarMap + RadarMap::Render).
  * They draw for the full screen, so the GL viewport and every scissor the engine sets are shifted

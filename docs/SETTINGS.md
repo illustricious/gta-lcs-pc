@@ -448,3 +448,11 @@ stay as built for right-hand traffic.
 - Checked with `LCS_CAR_TEST=130 LCS_CAR_DRIVE=1` (the player walks to the car, gets in, accelerates to 0.4 and holds S):
   distance travelled 0.26 s into braking is 4.5 / 4.2 / 4.3 at 30 / 60 / 120 fps. `LCS_NO_RATEFIX=1` turns the fix off.
 - Not fixed yet: Leone's health draining fast at 120 fps in the gas station mission (cause not found), bikes (`ProcessBikeWheel`).
+
+## Load, Delete and the yes/no dialogs in the host style; Esc on engine pages (22 Dec 2026)
+- Screens 8, 9, 10, 11, 12 and 42 are drawn by `game/frontend.c`. The engine still runs them: the host writes its selection
+  to `MENU+0xc` and presses the pad's A or B. Slot names are taken from the captured `CFont::PrintString` calls.
+- The engine ignores Android's Back on its front-end pages outside the pause menu, so Esc did nothing on Load Game.
+  Esc now presses pad B there.
+- Test option `--mback FRAME` presses Esc, counted from the first menu draw like `--mpress`.
+- Not redrawn: stats, brief, help and the in-game save screens.
