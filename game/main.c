@@ -69,10 +69,10 @@ static unsigned shot_every;
 
 static void save_screenshot(unsigned frame) {
     typedef void (__stdcall *ReadPixels)(int, int, int, int, unsigned, unsigned, void *);
-    ReadPixels rp = (ReadPixels)SDL_GL_GetProcAddress("glReadPixels");
+    ReadPixels rp = (ReadPixels)rt_gl_proc("glReadPixels");
     /* what the player sees: the window, after present_frame() scaled the scene into it */
     typedef void (__stdcall *BindFb)(unsigned, unsigned);
-    BindFb bind = (BindFb)SDL_GL_GetProcAddress("glBindFramebuffer");
+    BindFb bind = (BindFb)rt_gl_proc("glBindFramebuffer");
     extern unsigned rt_gl_default_fb;
     int w = plat.width, h = plat.height;
     if (plat.window) SDL_GetWindowSizeInPixels(plat.window, &w, &h);
@@ -112,7 +112,7 @@ void platform_present(void) {
     frontend_present();
     present_frame(); /* scene framebuffer -> window, letterboxed */
     if (shot_path && shot_every && plat.frames % shot_every == 0) save_screenshot(plat.frames);
-    if (plat.window) SDL_GL_SwapWindow(plat.window);
+    if (plat.window) rt_gl_swap();
 }
 
 /* ------------------------------------------------------------ input
@@ -341,8 +341,10 @@ static int touch_down;
 static void touch(const char *fn, float x, float y);
 static int title_touch;
 static void button(int id, int down) {
-    /* PC: any button dismisses the title prompt (the engine only listens for a tap) */
-    if (down && frontend_title()) { title_touch = 1; touch("onTouchStart", plat.width * 0.5f, plat.height * 0.75f); return; }
+    /* PC: any button dismisses the title prompt, and A, B or X (Enter, click, Space) skips a running cutscene: the
+     * engine only listens for a tap for both. 0x847d35 = CCutsceneMgr running (as in tweaks.c, timing.c). */
+    int skip = !plat.in_ui && (id == B_A || id == B_B || id == B_X) && M8(0x200000000ull + 0x847d35); /* G base */
+    if (down && (frontend_title() || skip)) { title_touch = 1; touch("onTouchStart", plat.width * 0.5f, plat.height * 0.75f); return; }
     if (!down && title_touch) { title_touch = 0; touch("onTouchEnd", plat.width * 0.5f, plat.height * 0.75f); return; }
     if (trainer_is_open()) { trainer_button(id == B_UP, id == B_DOWN, id == B_LEFT, id == B_RIGHT, id == B_A, id == B_B, down); return; }
     if (frontend_button(cpu, id, down)) return;
@@ -901,6 +903,7 @@ int main(int argc, char **argv) {
     if (assets2[0]) plat.asset_dirs[plat.nasset_dirs++] = assets2;
     if (have_music) plat.asset_dirs[plat.nasset_dirs++] = music_assets;
 
+    rt_video_setup();
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
         /* no usable audio backend: run silently (rt_audio.c keeps the game's mixer going) */
         rt_log("host: SDL audio unavailable (%s), starting without sound\n", SDL_GetError());

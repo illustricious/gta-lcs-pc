@@ -8,6 +8,10 @@
 #include <stdlib.h>
 #include <windows.h>
 #include <SDL3/SDL.h>
+#ifdef __APPLE__
+#include <SDL3/SDL_metal.h>
+#include <dlfcn.h>
+#endif
 
 int rt_gl_trace;
 Platform plat;
@@ -394,24 +398,87 @@ IMP(ANativeWindow_setBuffersGeometry) { RET(0); }
 static SDL_Window *window;
 static SDL_GLContext glctx;
 
-static void create_context(void) {
-    if (glctx) return;
+/* Called before SDL_Init. macOS has no OpenGL ES: SDL reaches it only through ANGLE (libEGL.dylib + libGLESv2.dylib next
+   to the program, see docs/MACOS.md), which is told to render with Metal (its default there is desktop OpenGL). */
+void rt_video_setup(void) {
 #ifdef __APPLE__
-    /* macOS has no OpenGL ES: SDL reaches it only through ANGLE (libEGL.dylib + libGLESv2.dylib), see docs/MACOS.md.
-       The two libraries are looked for next to the program first. */
+    char exe[MAX_PATH], lib[MAX_PATH + 32];
     plat.use_angle = 1;
-    {
-        char exe[MAX_PATH], lib[MAX_PATH + 32];
-        GetModuleFileNameA(0, exe, sizeof exe);
-        char *slash = strrchr(exe, '/');
-        if (slash) {
-            *slash = 0;
-            snprintf(lib, sizeof lib, "%s/libEGL.dylib", exe);
-            if (access(lib, R_OK) == 0) setenv("SDL_VIDEO_EGL_DRIVER", lib, 0);
-            snprintf(lib, sizeof lib, "%s/libGLESv2.dylib", exe);
-            if (access(lib, R_OK) == 0) setenv("SDL_VIDEO_GL_DRIVER", lib, 0);
-        }
+    setenv("ANGLE_DEFAULT_PLATFORM", "metal", 0);
+    SDL_SetHint(SDL_HINT_VIDEO_FORCE_EGL, "1");
+    GetModuleFileNameA(0, exe, sizeof exe);
+    char *slash = strrchr(exe, '/');
+    if (!slash) return;
+    *slash = 0;
+    snprintf(lib, sizeof lib, "%s/libEGL.dylib", exe);
+    if (access(lib, R_OK) == 0) SDL_SetHint(SDL_HINT_EGL_LIBRARY, lib);
+    snprintf(lib, sizeof lib, "%s/libGLESv2.dylib", exe);
+    if (access(lib, R_OK) == 0) SDL_SetHint(SDL_HINT_OPENGL_LIBRARY, lib);
+#endif
+}
+
+#ifdef __APPLE__
+/* lcs_metal (metal/, Rust): the game's GL calls go straight to Metal. LCS_METAL=0 goes through ANGLE instead. */
+static void *metal_lib;
+static void (*metal_swap)(void);
+static void (*metal_vsync)(int);
+static int metal_ready;
+
+static int metal_wanted(void) {
+    const char *e = getenv("LCS_METAL");
+    return !e || strcmp(e, "0");
+}
+
+static void metal_start(void) {
+    char path[MAX_PATH + 32];
+    GetModuleFileNameA(0, path, MAX_PATH);
+    char *slash = strrchr(path, '/');
+    strcpy(slash ? slash + 1 : path, "liblcs_metal.dylib");
+    metal_lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    if (!metal_lib) rt_fatal("cannot load the Metal renderer: %s", dlerror());
+    int (*init)(void *, int) = (int (*)(void *, int))dlsym(metal_lib, "mtlgl_init");
+    metal_swap = (void (*)(void))dlsym(metal_lib, "mtlgl_swap");
+    metal_vsync = (void (*)(int))dlsym(metal_lib, "mtlgl_set_vsync");
+    SDL_MetalView view = SDL_Metal_CreateView(window);
+    if (!view || !init || !init(SDL_Metal_GetLayer(view), !plat.hidden)) rt_fatal("Metal renderer failed to start: %s", SDL_GetError());
+}
+#endif
+
+/* Where GL comes from: the driver (or ANGLE) through SDL, or the Metal renderer. */
+void *rt_gl_proc(const char *name) {
+#ifdef __APPLE__
+    if (metal_lib) {
+        /* dlsym also searches the dylib's dependencies, which would hand out Apple's OpenGL for anything missing */
+        Dl_info where;
+        void *f = dlsym(metal_lib, name);
+        return f && dladdr(f, &where) && strstr(where.dli_fname, "liblcs_metal") ? f : 0;
     }
+#endif
+    return (void *)SDL_GL_GetProcAddress(name);
+}
+
+void rt_gl_swap(void) {
+#ifdef __APPLE__
+    if (metal_lib) { metal_swap(); return; }
+#endif
+    if (window) SDL_GL_SwapWindow(window);
+}
+
+void rt_gl_vsync(int on) {
+#ifdef __APPLE__
+    if (metal_lib) { metal_vsync(on); return; }
+#endif
+    SDL_GL_SetSwapInterval(on);
+}
+
+static int gl_started;
+
+static void create_context(void) {
+    if (gl_started) return;
+    gl_started = 1;
+    int metal = 0;
+#ifdef __APPLE__
+    metal = metal_wanted();
 #endif
     if (plat.use_angle) SDL_SetHint(SDL_HINT_OPENGL_ES_DRIVER, "1");
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
@@ -425,10 +492,13 @@ static void create_context(void) {
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     window = SDL_CreateWindow("Grand Theft Auto: Liberty City Stories", plat.fullscreen ? plat.width : plat.win_w, plat.fullscreen ? plat.height : plat.win_h,
-                              SDL_WINDOW_OPENGL | (plat.hidden ? SDL_WINDOW_HIDDEN : 0) | (plat.display_mode == 2 ? SDL_WINDOW_FULLSCREEN : plat.display_mode == 1 ? SDL_WINDOW_BORDERLESS : SDL_WINDOW_RESIZABLE));
+                              (metal ? SDL_WINDOW_METAL : SDL_WINDOW_OPENGL) | (plat.hidden ? SDL_WINDOW_HIDDEN : 0) | (plat.display_mode == 2 ? SDL_WINDOW_FULLSCREEN : plat.display_mode == 1 ? SDL_WINDOW_BORDERLESS : SDL_WINDOW_RESIZABLE));
     if (!window) rt_fatal("SDL_CreateWindow: %s", SDL_GetError());
-    glctx = SDL_GL_CreateContext(window);
-    if (!glctx) rt_fatal("OpenGL ES 2.0 context creation failed: %s%s", SDL_GetError(),
+#ifdef __APPLE__
+    if (metal) metal_start();
+#endif
+    if (!metal) glctx = SDL_GL_CreateContext(window);
+    if (!metal && !glctx) rt_fatal("OpenGL ES 2.0 context creation failed: %s%s", SDL_GetError(),
 #ifdef __APPLE__
                          "\nmacOS needs ANGLE: put libEGL.dylib and libGLESv2.dylib next to lcs (docs/MACOS.md)."
 #else
@@ -436,21 +506,21 @@ static void create_context(void) {
 #endif
                          );
     for (int i = 0; rt_gl_names[i]; i++) {
-        rt_gl_fn[i] = (void *)SDL_GL_GetProcAddress(rt_gl_names[i]);
+        rt_gl_fn[i] = rt_gl_proc(rt_gl_names[i]);
         size_t n = strlen(rt_gl_names[i]);
         if (!rt_gl_fn[i] && n > 3 && (!strcmp(rt_gl_names[i] + n - 3, "OES") || !strcmp(rt_gl_names[i] + n - 3, "EXT"))) {
             char core[64]; /* the same entry point under its core ES 3 name */
             snprintf(core, sizeof core, "%.*s", (int)(n - 3), rt_gl_names[i]);
-            rt_gl_fn[i] = (void *)SDL_GL_GetProcAddress(core);
+            rt_gl_fn[i] = rt_gl_proc(core);
         }
     }
     plat.window = window;
     { void present_init(int, int); present_init(plat.width, plat.height); }
     if (plat.display_mode == 2 && !plat.hidden) host_set_display_mode(2);
     if (plat.display_mode == 1 && !plat.hidden) host_cover_display(window);
-    SDL_GL_SetSwapInterval(plat.vsync ? 1 : 0);
+    rt_gl_vsync(plat.vsync ? 1 : 0);
     typedef const char *(__stdcall *GetString)(unsigned);
-    GetString gs = (GetString)SDL_GL_GetProcAddress("glGetString");
+    GetString gs = (GetString)rt_gl_proc("glGetString");
     if (gs) rt_log("GL: %s | %s | %s\n", gs(0x1F00), gs(0x1F01), gs(0x1F02));
 }
 
@@ -484,13 +554,13 @@ IMP(eglGetConfigAttrib) {
 IMP(eglCreateWindowSurface) { create_context(); RET(0x5F1); }
 IMP(eglCreateContext) { create_context(); RET(0xC7); }
 IMP(eglMakeCurrent) {
-    if (A(3)) { create_context(); SDL_GL_MakeCurrent(window, glctx); }
-    else if (window) SDL_GL_MakeCurrent(window, 0);
+    if (A(3)) create_context();
+    if (glctx) SDL_GL_MakeCurrent(window, A(3) ? glctx : 0);
     RET(1);
 }
 IMP(eglDestroySurface) { RET(1); }
 /* The game asks for its own swap interval; the host frame limiter (lcs.ini fps_cap) decides instead. */
-IMP(eglSwapInterval) { SDL_GL_SetSwapInterval(plat.vsync ? 1 : 0); RET(1); }
+IMP(eglSwapInterval) { rt_gl_vsync(plat.vsync ? 1 : 0); RET(1); }
 IMP(eglSwapBuffers) {
     plat.frames++;
     platform_present();

@@ -34,6 +34,10 @@ typedef struct Platform {
 } Platform;
 
 extern Platform plat;
+void *rt_gl_proc(const char *name); /* GL entry points, swap and swap interval of the active renderer (rt_android.c) */
+void rt_gl_swap(void);
+void rt_gl_vsync(int on);
+void rt_video_setup(void); /* before SDL_Init (rt_android.c) */
 void present_frame(void);
 void present_map_point(float *x, float *y);
 uint64_t jni_string(const char *s);

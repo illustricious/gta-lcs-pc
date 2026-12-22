@@ -7,6 +7,7 @@ Android copy** and recompiles it on your PC. x86_64 with AVX2/FMA (Haswell or ne
 bash packaging/linux/install.sh                    # asks where the game comes from
 bash packaging/linux/install.sh --apks ~/apks      # folder with base.apk + split_config.*.apk
 bash packaging/linux/install.sh --apk game.apk     # one merged APK
+bash packaging/linux/install.sh --apkm game.apkm   # APKMirror bundle
 bash packaging/linux/install.sh --adb              # a phone over USB (USB debugging on)
 bash packaging/linux/install.sh --uninstall        # saves are kept
 ```

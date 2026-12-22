@@ -434,9 +434,12 @@ def main():
     ap.add_argument('--patches', help='TOML file with hooks and constant patches (see game/patches.toml)')
     args = ap.parse_args()
     if args.patches:
-        import tomllib
+        try:
+            import tomllib
+        except ImportError:  # Python < 3.11 (macOS ships 3.9): pip carries the same parser
+            from pip._vendor import tomli as tomllib
         with open(args.patches, 'rb') as f:
-            PATCHES.update(tomllib.load(f))
+            PATCHES.update(tomllib.loads(f.read().decode()))  # loads: older tomli's load() wants text
     t0 = time.time()
     mod = Module(args.lib, args.prefix, args.base)
     extra = set()

@@ -44,7 +44,7 @@ static GLuint fbo, color, depth, program, vbo;
 static int scene_w, scene_h, ready;
 
 static int load(void) {
-#define L(name) if (!(p##name = (void *)SDL_GL_GetProcAddress("gl" #name))) return 0
+#define L(name) if (!(p##name = rt_gl_proc("gl" #name))) return 0
     L(GenFramebuffers); L(BindFramebuffer); L(FramebufferTexture2D); L(FramebufferRenderbuffer);
     L(CheckFramebufferStatus); L(GenRenderbuffers); L(BindRenderbuffer); L(RenderbufferStorage);
     L(GenTextures); L(BindTexture); L(ActiveTexture); L(TexImage2D); L(TexParameteri);

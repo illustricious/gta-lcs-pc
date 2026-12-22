@@ -214,6 +214,11 @@ def link(objs, relink):
         if not resobj.exists() or resobj.stat().st_mtime < max(f.stat().st_mtime for f in rc.parent.iterdir()):
             run([str(LLVM / 'llvm-rc.exe'), '/fo', str(resobj), str(rc)])
         res = [str(resobj)]
+    if sys.platform == 'darwin':  # the Metal renderer (metal/) is a dylib of its own, loaded from next to the program
+        cargo = shutil.which('cargo') or sys.exit('cargo is needed for the Metal renderer')
+        run([cargo, 'build', '--release', '--quiet', '--target', 'x86_64-apple-darwin', '--manifest-path',
+             str(ROOT / 'metal' / 'Cargo.toml'), '--target-dir', str(OUT / 'metal')])
+        shutil.copy2(OUT / 'metal' / 'x86_64-apple-darwin' / 'release' / 'liblcs_metal.dylib', exe.parent)
     rsp = OUT / 'link.rsp'
     rsp.write_text('\n'.join('"%s"' % str(o).replace('\\', '/') for o in list(objs) + [engine]))
     if POSIX:  # SDL3 from the system (pkg-config), no icon, the stack is raised at run time (platform/posix/crash.c)

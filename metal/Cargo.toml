@@ -1,0 +1,22 @@
+[package]
+name = "lcs_metal"
+version = "0.1.0"
+edition = "2021"
+description = "The GLES2 subset GTA: LCS uses, implemented on Metal (macOS)"
+publish = false
+
+# A dylib of its own: it needs std, and the game engine (engine/) is a no_std staticlib.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+objc2 = "0.6.5"
+objc2-foundation = "0.3.2"
+objc2-metal = "0.3.2"
+objc2-quartz-core = "0.3.2"
+
+[profile.release]
+opt-level = 3
+panic = "abort"
+
+[workspace]

@@ -160,7 +160,7 @@ static void adjust(int row, int dir) {
         plat.fps_cap = fps_opts[i]; snprintf(v, sizeof v, "%d", plat.fps_cap); tweaks_save("fps_cap", v);
     } else if (row == S_VSYNC) {
         plat.vsync = !plat.vsync; snprintf(v, sizeof v, "%d", plat.vsync); tweaks_save("vsync", v);
-        SDL_GL_SetSwapInterval(plat.vsync);
+        rt_gl_vsync(plat.vsync);
     } else if (row == S_DRAW) {
         int i = nearest(dd_opts, 5, tweaks_draw_distance()) + dir; if (i < 0) i = 0; if (i > 4) i = 4;
         tweaks_set_draw_distance(dd_opts[i]);
@@ -1004,7 +1004,7 @@ static GLuint camera_shader(GLenum type, const char *source) {
 static int camera_init(void) {
     if (gl_available >= 0) return gl_available;
     gl_available = 0;
-#define LOAD(name) if (!(q##name = (void*)SDL_GL_GetProcAddress("gl" #name))) return 0
+#define LOAD(name) if (!(q##name = (void*)rt_gl_proc("gl" #name))) return 0
     LOAD(GetIntegerv); LOAD(GetBooleanv); LOAD(IsEnabled); LOAD(Enable); LOAD(Disable);
     LOAD(ActiveTexture); LOAD(BindTexture); LOAD(GenTextures); LOAD(TexParameteri);
     LOAD(TexImage2D); LOAD(CopyTexSubImage2D); LOAD(CreateShader); LOAD(ShaderSource);

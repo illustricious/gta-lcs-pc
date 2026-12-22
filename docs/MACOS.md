@@ -7,6 +7,18 @@ code and Apple's documented behaviour and are the first thing to confirm.
 Target: Intel Mac with AVX2 (Haswell, 2013, or newer), macOS 12 or newer, x86_64 only. Apple Silicon is a different job (the recompiled C and
 the Rust engine are x86_64 with `-march=haswell`; running them under Rosetta might work but nothing here supports or tests it).
 
+## Status (22 December 2026)
+
+Builds and runs on an Intel Mac (macOS 15.8, Intel UHD 620 class). The default renderer is `metal/` (Rust, `liblcs_metal.dylib`,
+built by `build.py`): the GLES2 subset the game uses, on Metal, with its own GLSL ES to MSL translation. `LCS_METAL=0` uses ANGLE
+instead (R1 below), which is the reference to compare against. Checked with scripted hidden-window runs up to the opening
+cutscenes: title and menu frames are pixel-identical to ANGLE, gameplay frames differ by timing and texture filtering only.
+Not yet checked by a person: free roaming and driving, sound, resize and fullscreen, save and load. Seen with both renderers,
+so not a renderer bug: characters float in the office cutscene (not compared with Windows or Linux). To install, use
+[packaging/macos](../packaging/macos/README.md). The rest of this file is the plan written before the first Mac build.
+
+`LCS_SHADERS=<folder> cargo test --release --manifest-path metal/Cargo.toml` translates and compiles captured shader pairs.
+
 ## Do this first on the Mac
 
 ```bash
