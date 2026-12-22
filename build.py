@@ -172,8 +172,8 @@ def engine_lib():
     a prebuilt library from engine/prebuilt/<target>/ is used."""
     target = 'x86_64-pc-windows-gnu' if mingw() else 'x86_64-pc-windows-msvc'
     name = 'liblcs_engine.a' if mingw() else 'lcs_engine.lib'
-    if POSIX:
-        target, name = 'x86_64-unknown-linux-gnu', 'liblcs_engine.a'
+    if POSIX:  # Rust target of the host: Linux or an Intel Mac
+        target, name = ('x86_64-apple-darwin' if sys.platform == 'darwin' else 'x86_64-unknown-linux-gnu'), 'liblcs_engine.a'
     crate = ROOT / 'engine'
     cargo = shutil.which('cargo')
     if cargo and (crate / 'Cargo.toml').exists():
@@ -219,7 +219,10 @@ def link(objs, relink):
     if POSIX:  # SDL3 from the system (pkg-config), no icon, the stack is raised at run time (platform/posix/crash.c)
         pkg = subprocess.run(['pkg-config', '--libs', 'sdl3'], capture_output=True, text=True)
         sdl = pkg.stdout.split() if pkg.returncode == 0 else ['-lSDL3']
-        run([shutil.which('clang'), '-o', str(exe), '@' + str(rsp), *sdl, '-lm', '-lpthread', '-ldl'])
+        extra = []
+        if sys.platform == 'darwin':  # the main thread's 256 MiB stack (Linux raises it with setrlimit instead, platform/posix/crash.c)
+            extra = ['-Wl,-stack_size,0x10000000']
+        run([shutil.which('clang'), '-o', str(exe), '@' + str(rsp), *sdl, '-lm', '-lpthread', '-ldl', *extra])
         return exe
     if mingw():
         run([str(LLVM / 'clang.exe'), '-fuse-ld=lld', '-o', str(exe), '@' + str(rsp),

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# GTA: Liberty City Stories PC - Linux installer (x86_64; made for Ubuntu 24.04 / Linux Mint 22).
+# GTA: Liberty City Stories PC - Linux and macOS installer (x86_64; Ubuntu 24.04 / Linux Mint 22 tested, Intel Mac not yet:
+# the macOS paths marked "macOS" below were written without a Mac to run them on, see docs/MACOS.md).
 #
 # Contains no game code and no game data. On your PC it
 #   1. checks (and with your OK installs, via apt) the build tools and SDL3,
@@ -13,7 +14,8 @@
 #   bash packaging/linux/install.sh --adb                 # pull from a phone (USB debugging)
 #   bash packaging/linux/install.sh --uninstall           # saves in ~/Documents/Rockstar Games are kept
 # Options: --prefix DIR (default ~/.local/share/lcs)  --obb FILE (old main.*.obb: radio)  --jobs N
-#          --yes (no questions, apt installs allowed)  --skip-deps  --no-build  --no-menu
+#          --yes (no questions, apt/brew installs allowed)  --skip-deps  --no-build  --no-menu
+#          --angle DIR (macOS: folder with libEGL.dylib + libGLESv2.dylib, copied next to the game)
 set -euo pipefail
 
 REPO_URL=${LCS_REPO_URL:-https://github.com/illustricious/gta-lcs-pc}
@@ -21,6 +23,8 @@ SDL_TAG=release-3.4.18
 PY_WHEELS=(capstone==5.0.6 pyelftools==0.32)
 # sha256 of the wheels above (manylinux x86_64 / pure Python), checked after the download
 SHA_capstone=0358855773100bb91ae6681fabce7299df83156945ba943f6211061a592c54a6
+OS=$(uname -s)
+[ "$OS" != Darwin ] || SHA_capstone=539191906a34ad1c573ec12b787b2caf154ea41175db6ded9def00aea8151099 # macosx_10_9_x86_64
 SHA_pyelftools=013df952a006db5e138b1edf6d8a68ecc50630adbd0d83a2d41e7f846163d738
 APT_PKGS=(build-essential clang cmake git curl pkg-config python3 unzip
     libgles-dev libegl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev
@@ -28,7 +32,8 @@ APT_PKGS=(build-essential clang cmake git curl pkg-config python3 unzip
     libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev libdrm-dev libgbm-dev)
 
 PREFIX=${XDG_DATA_HOME:-$HOME/.local/share}/lcs
-SRC_KIND="" SRC_ARG="" OBB="" JOBS=$(nproc) YES=0 DEPS=1 BUILD=1 MENU=1 UNINSTALL=0
+SRC_KIND="" SRC_ARG="" OBB="" ANGLE="" YES=0 DEPS=1 BUILD=1 MENU=1 UNINSTALL=0
+JOBS=$(nproc 2>/dev/null || sysctl -n hw.logicalcpu 2>/dev/null || echo 4)
 say() { printf '\n==> %s\n' "$*"; }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 ask() { # ask "question" -> 0 for yes
@@ -43,6 +48,7 @@ while [ $# -gt 0 ]; do
         --apk) SRC_KIND=apk; SRC_ARG=${2:?}; shift 2 ;;
         --adb) SRC_KIND=adb; shift ;;
         --obb) OBB=${2:?}; shift 2 ;;
+        --angle) ANGLE=${2:?}; shift 2 ;;
         --prefix) PREFIX=${2:?}; shift 2 ;;
         --jobs) JOBS=${2:?}; shift 2 ;;
         --yes|-y) YES=1; shift ;;
@@ -54,20 +60,25 @@ while [ $# -gt 0 ]; do
         *) die "unknown option: $1 (see --help)" ;;
     esac
 done
-PREFIX=$(realpath -m "$PREFIX")
+PREFIX=$(python3 -c 'import os,sys; print(os.path.abspath(os.path.expanduser(sys.argv[1])))' "$PREFIX")  # realpath -m is missing on older macOS
 DESKTOP=${XDG_DATA_HOME:-$HOME/.local/share}/applications/lcs.desktop
+APP=$HOME/Applications/GTA\ Liberty\ City\ Stories.app
 LINK=$HOME/.local/bin/lcs
 
 if [ $UNINSTALL = 1 ]; then
     say "Uninstall: $PREFIX"
     case $PREFIX in /|"$HOME"|"$HOME/") die "refusing to remove $PREFIX" ;; esac
     ask "Remove $PREFIX, the menu entry and ~/.local/bin/lcs? (saves in ~/Documents/Rockstar Games are kept)" || exit 1
-    rm -rf "$PREFIX"; rm -f "$DESKTOP"; [ -L "$LINK" ] && rm -f "$LINK"
+    rm -rf "$PREFIX"; rm -f "$DESKTOP"; rm -rf "$HOME/Applications/GTA Liberty City Stories.app"; [ -L "$LINK" ] && rm -f "$LINK"
     echo "Removed."; exit 0
 fi
 
-[ "$(uname -m)" = x86_64 ] || die "x86_64 only (the build uses -march=haswell)"
-grep -qm1 avx2 /proc/cpuinfo || die "this CPU has no AVX2/FMA (Haswell or newer is required)"
+[ "$(uname -m)" = x86_64 ] || die "x86_64 only (the build uses -march=haswell; on an Apple Silicon Mac there is no support yet)"
+if [ "$OS" = Darwin ]; then # macOS
+    sysctl -n machdep.cpu.leaf7_features machdep.cpu.features 2>/dev/null | grep -qi avx2 || die "this CPU has no AVX2 (Haswell or newer is required)"
+else
+    grep -qm1 avx2 /proc/cpuinfo || die "this CPU has no AVX2/FMA (Haswell or newer is required)"
+fi
 
 # ---- sources: this checkout, or a fresh clone -------------------------------------------------------------
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -112,7 +123,17 @@ esac
 # ---- 1. build tools --------------------------------------------------------------------------------------
 if [ $DEPS = 1 ]; then
     say "Checking the build tools"
-    if command -v apt-get >/dev/null; then
+    if [ "$OS" = Darwin ]; then # macOS: Xcode command line tools (clang) and Homebrew packages, no sudo
+        xcode-select -p >/dev/null 2>&1 || die "install the Xcode command line tools first: xcode-select --install"
+        command -v brew >/dev/null || die "Homebrew is needed (https://brew.sh) for SDL3 and pkg-config, or install them yourself and use --skip-deps"
+        need=()
+        for f in sdl3 pkg-config cmake; do brew list --formula "$f" >/dev/null 2>&1 || need+=("$f"); done
+        if [ ${#need[@]} -gt 0 ]; then
+            echo "Missing Homebrew packages: ${need[*]}"
+            ask "Install them with brew?" || die "install them (brew install ${need[*]}), or rerun with --yes"
+            brew install "${need[@]}"
+        fi
+    elif command -v apt-get >/dev/null; then
         missing=()
         for p in "${APT_PKGS[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
         if [ ${#missing[@]} -gt 0 ]; then
@@ -127,6 +148,7 @@ if [ $DEPS = 1 ]; then
 fi
 for c in clang python3 pkg-config; do command -v $c >/dev/null || die "$c is missing"; done
 mkdir -p "$PREFIX"
+[ "$OS" != Darwin ] || export PKG_CONFIG_PATH="$(brew --prefix 2>/dev/null || echo /usr/local)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 LOG=$PREFIX/install.log; : >"$LOG"
 export PKG_CONFIG_PATH=${PKG_CONFIG_PATH:-}
 
@@ -206,11 +228,47 @@ if [ "$status" != 0 ] || [ ! -x "$PREFIX/lcs" ]; then
 fi
 rm -rf "$PREFIX/.build"   # generated C and objects (hundreds of MB); rerun the installer to rebuild
 
+# ---- macOS: ANGLE (OpenGL ES on top of Metal) -----------------------------------------------------------
+if [ "$OS" = Darwin ]; then
+    if [ -n "$ANGLE" ]; then
+        [ -f "$ANGLE/libEGL.dylib" ] && [ -f "$ANGLE/libGLESv2.dylib" ] || die "--angle: libEGL.dylib and libGLESv2.dylib not found in $ANGLE"
+        cp "$ANGLE/libEGL.dylib" "$ANGLE/libGLESv2.dylib" "$PREFIX/"
+    fi
+    if [ ! -f "$PREFIX/libEGL.dylib" ] || [ ! -f "$PREFIX/libGLESv2.dylib" ]; then
+        echo
+        echo "NOTE: the game is built, but macOS has no OpenGL ES: it needs ANGLE. Copy libEGL.dylib and libGLESv2.dylib into"
+        echo "      $PREFIX (or rerun with --angle DIR). See docs/MACOS.md for where to get them."
+    fi
+fi
+
 # ---- 4. menu entry ---------------------------------------------------------------------------------------
 if [ $MENU = 1 ]; then
     icon=$(ls -S "$PREFIX"/data/res/mipmap-*/ic_launcher.png 2>/dev/null | head -n1 || true)
     [ -z "$icon" ] || cp "$icon" "$PREFIX/lcs.png"
-    mkdir -p "$(dirname "$DESKTOP")" "$(dirname "$LINK")"
+    mkdir -p "$(dirname "$LINK")"
+fi
+if [ $MENU = 1 ] && [ "$OS" = Darwin ]; then # macOS: a small .app whose launcher runs the real binary
+    rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+    cat >"$APP/Contents/MacOS/lcs-launch" <<LAUNCH
+#!/bin/bash
+cd "$PREFIX" && exec "$PREFIX/lcs" "\$@"
+LAUNCH
+    chmod +x "$APP/Contents/MacOS/lcs-launch"
+    [ ! -f "$PREFIX/lcs.png" ] || sips -s format icns "$PREFIX/lcs.png" --out "$APP/Contents/Resources/lcs.icns" >/dev/null 2>&1 || true
+    cat >"$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>GTA Liberty City Stories</string>
+<key>CFBundleIdentifier</key><string>local.lcs.recomp</string>
+<key>CFBundleExecutable</key><string>lcs-launch</string>
+<key>CFBundleIconFile</key><string>lcs</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+PLIST
+    ln -sfn "$PREFIX/lcs" "$LINK"
+elif [ $MENU = 1 ]; then
     cat >"$DESKTOP" <<DESK
 [Desktop Entry]
 Type=Application

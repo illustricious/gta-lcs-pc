@@ -30,7 +30,9 @@ void os_crash_handler(void (*fn)(void)) {
     sigaction(SIGFPE, &a, 0);
 }
 
-/* The Windows build reserves 256 MiB; Linux grows the main stack up to the limit in force at the time of the fault. */
+/* The Windows build reserves 256 MiB; Linux grows the main stack up to the limit in force at the time of the fault.
+   macOS does not grow it: build.py links with -Wl,-stack_size,0x10000000 (256 MiB), so nothing to do at run time. */
+#ifndef __APPLE__
 __attribute__((constructor)) static void deep_stack(void) {
     struct rlimit r;
     if (getrlimit(RLIMIT_STACK, &r)) return;
@@ -41,6 +43,7 @@ __attribute__((constructor)) static void deep_stack(void) {
         setrlimit(RLIMIT_STACK, &r);
     }
 }
+#endif
 
 /* The Rust engine is a no_std staticlib with panic=abort; its compiler_builtins unwind tables still reference the
    personality routine on ELF. Nothing ever unwinds, so a stub satisfies the linker. */

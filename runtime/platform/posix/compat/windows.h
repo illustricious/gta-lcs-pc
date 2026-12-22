@@ -1,4 +1,5 @@
-/* The part of the Win32 API that the runtime and the game code use, on top of POSIX (Linux for now: futex).
+/* The part of the Win32 API that the runtime and the game code use, on top of POSIX (Linux: futex; macOS: ulock,
+ * written for an Intel Mac but not yet compiled there, see docs/MACOS.md).
  * Only the posix build has this folder on its include path, so the Windows build never sees it. */
 #pragma once
 #ifndef _GNU_SOURCE
@@ -23,8 +24,14 @@
 #include <linux/futex.h>
 #include <malloc.h>
 #include <sys/syscall.h>
+#define win_usable_size malloc_usable_size
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#include <malloc/malloc.h>
+#include <sys/syscall.h>
+#define win_usable_size malloc_size
 #else
-#error "compat/windows.h: only Linux is implemented (futex, thread ids, malloc_usable_size)"
+#error "compat/windows.h: only Linux and macOS are implemented (futex/ulock, thread ids, malloc size)"
 #endif
 
 typedef int32_t LONG; /* 32 bit, as on Windows */
@@ -86,6 +93,7 @@ typedef struct WinObject {
 } WinObject, *HANDLE;
 #define INVALID_HANDLE_VALUE ((HANDLE)(intptr_t)-1)
 
+#ifdef __linux__
 static inline long win_futex(volatile void *a, int op, int v, const struct timespec *t) {
     return syscall(SYS_futex, a, op, v, t, 0, 0);
 }
@@ -97,6 +105,22 @@ static inline BOOL WaitOnAddress(volatile void *addr, const void *compare, size_
 }
 static inline void WakeByAddressSingle(void *a) { win_futex(a, FUTEX_WAKE_PRIVATE, 1, 0); }
 static inline void WakeByAddressAll(void *a) { win_futex(a, FUTEX_WAKE_PRIVATE, INT_MAX, 0); }
+#else /* macOS: the ulock calls of libsystem (what libc++'s atomic wait uses); declared here, not in a public header */
+extern int __ulock_wait(uint32_t op, void *addr, uint64_t value, uint32_t timeout_us); /* timeout 0 = forever */
+extern int __ulock_wake(uint32_t op, void *addr, uint64_t value);
+#define WIN_UL_COMPARE_AND_WAIT 1
+#define WIN_ULF_WAKE_ALL 0x100
+static inline BOOL WaitOnAddress(volatile void *addr, const void *compare, size_t n, DWORD ms) {
+    (void)n; /* always 4 here */
+    uint32_t us = ms == INFINITE ? 0 : ms > 4000000 ? 4000000000u : ms ? ms * 1000u : 1u;
+    errno = 0;
+    int rc = __ulock_wait(WIN_UL_COMPARE_AND_WAIT, (void *)addr, *(const uint32_t *)compare, us);
+    if (rc < 0 && (errno == ETIMEDOUT || rc == -ETIMEDOUT)) return FALSE;
+    return TRUE;
+}
+static inline void WakeByAddressSingle(void *a) { __ulock_wake(WIN_UL_COMPARE_AND_WAIT, a, 0); }
+static inline void WakeByAddressAll(void *a) { __ulock_wake(WIN_UL_COMPARE_AND_WAIT | WIN_ULF_WAKE_ALL, a, 0); }
+#endif
 
 static inline LONG InterlockedIncrement(volatile LONG *p) { return __atomic_add_fetch(p, 1, __ATOMIC_SEQ_CST); }
 static inline LONG InterlockedDecrement(volatile LONG *p) { return __atomic_sub_fetch(p, 1, __ATOMIC_SEQ_CST); }
@@ -121,7 +145,11 @@ typedef pthread_rwlock_t SRWLOCK;
 #define AcquireSRWLockExclusive pthread_rwlock_wrlock
 #define ReleaseSRWLockExclusive pthread_rwlock_unlock
 
+#ifdef __linux__
 static inline DWORD GetCurrentThreadId(void) { return (DWORD)syscall(SYS_gettid); }
+#else
+static inline DWORD GetCurrentThreadId(void) { uint64_t t = 0; pthread_threadid_np(0, &t); return (DWORD)t; }
+#endif
 static inline HANDLE win_new(WinKind k) {
     HANDLE h = (HANDLE)calloc(1, sizeof(WinObject));
     if (h) h->kind = k;
@@ -174,10 +202,18 @@ static inline HANDLE GetCurrentProcess(void) { return 0; }
 static inline BOOL TerminateProcess(HANDLE h, UINT code) { (void)h; fflush(0); _exit((int)code); }
 static inline DWORD GetModuleFileNameA(HMODULE m, char *out, DWORD cap) {
     (void)m;
+#ifdef __APPLE__
+    char raw[PATH_MAX], real[PATH_MAX];
+    uint32_t size = sizeof raw;
+    if (_NSGetExecutablePath(raw, &size) || !realpath(raw, real) || strlen(real) >= cap) { out[0] = 0; return 0; }
+    strcpy(out, real);
+    return (DWORD)strlen(out);
+#else
     ssize_t n = readlink("/proc/self/exe", out, cap - 1);
     if (n < 0) n = 0;
     out[n] = 0;
     return (DWORD)n;
+#endif
 }
 #define MB_OK 0
 #define MB_ICONERROR 0
@@ -210,7 +246,7 @@ static inline void *_aligned_malloc(size_t n, size_t align) {
 static inline void *_aligned_realloc(void *old, size_t n, size_t align) {
     void *p = _aligned_malloc(n, align);
     if (p && old) {
-        size_t have = malloc_usable_size(old);
+        size_t have = win_usable_size(old);
         memcpy(p, old, have < n ? have : n);
         free(old);
     }
@@ -219,6 +255,11 @@ static inline void *_aligned_realloc(void *old, size_t n, size_t align) {
 /* the Microsoft forms take the context first; qsort_r takes it last */
 typedef int (*WinCompare)(void *, const void *, const void *);
 struct WinSort { WinCompare fn; void *ctx; };
+#ifdef __APPLE__ /* BSD qsort_r takes the context first, like the Microsoft form */
+static inline void qsort_s(void *base, size_t n, size_t width, WinCompare fn, void *ctx) {
+    qsort_r(base, n, width, ctx, fn);
+}
+#else
 static int win_sort_adapter(const void *a, const void *b, void *p) {
     struct WinSort *s = (struct WinSort *)p;
     return s->fn(s->ctx, a, b);
@@ -227,6 +268,7 @@ static inline void qsort_s(void *base, size_t n, size_t width, WinCompare fn, vo
     struct WinSort s = {fn, ctx};
     qsort_r(base, n, width, win_sort_adapter, &s);
 }
+#endif
 static inline void *bsearch_s(const void *key, const void *base, size_t n, size_t width, WinCompare fn, void *ctx) {
     size_t lo = 0, hi = n;
     while (lo < hi) {

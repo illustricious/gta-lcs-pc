@@ -22,7 +22,7 @@ import zipfile
 from pathlib import Path
 
 PKG = 'com.rockstargames.gtalcs'
-PLATFORM_TOOLS = 'https://dl.google.com/android/repository/platform-tools-latest-linux.zip'
+PLATFORM_TOOLS = 'https://dl.google.com/android/repository/platform-tools-latest-%s.zip' % ('darwin' if sys.platform == 'darwin' else 'linux')
 LIBS = ('libGame.so', 'libopenal.so', 'libVendor_mpg123.so')
 HERE = Path(__file__).resolve().parent
 
@@ -39,7 +39,7 @@ def find_adb(stage, explicit):
         if candidate and os.access(candidate, os.X_OK):
             return candidate
     print('ADB (Android platform-tools) was not found. Downloading it from Google:\n  %s' % PLATFORM_TOOLS)
-    print('(or install it yourself: sudo apt install adb)')
+    print('(or install it yourself: sudo apt install adb / brew install android-platform-tools)')
     zip_path = stage / 'platform-tools.zip'
     try:
         urllib.request.urlretrieve(PLATFORM_TOOLS, zip_path)

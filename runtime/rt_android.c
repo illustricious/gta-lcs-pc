@@ -396,6 +396,23 @@ static SDL_GLContext glctx;
 
 static void create_context(void) {
     if (glctx) return;
+#ifdef __APPLE__
+    /* macOS has no OpenGL ES: SDL reaches it only through ANGLE (libEGL.dylib + libGLESv2.dylib), see docs/MACOS.md.
+       The two libraries are looked for next to the program first. */
+    plat.use_angle = 1;
+    {
+        char exe[MAX_PATH], lib[MAX_PATH + 32];
+        GetModuleFileNameA(0, exe, sizeof exe);
+        char *slash = strrchr(exe, '/');
+        if (slash) {
+            *slash = 0;
+            snprintf(lib, sizeof lib, "%s/libEGL.dylib", exe);
+            if (access(lib, R_OK) == 0) setenv("SDL_VIDEO_EGL_DRIVER", lib, 0);
+            snprintf(lib, sizeof lib, "%s/libGLESv2.dylib", exe);
+            if (access(lib, R_OK) == 0) setenv("SDL_VIDEO_GL_DRIVER", lib, 0);
+        }
+    }
+#endif
     if (plat.use_angle) SDL_SetHint(SDL_HINT_OPENGL_ES_DRIVER, "1");
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
@@ -411,7 +428,13 @@ static void create_context(void) {
                               SDL_WINDOW_OPENGL | (plat.hidden ? SDL_WINDOW_HIDDEN : 0) | (plat.display_mode == 2 ? SDL_WINDOW_FULLSCREEN : plat.display_mode == 1 ? SDL_WINDOW_BORDERLESS : SDL_WINDOW_RESIZABLE));
     if (!window) rt_fatal("SDL_CreateWindow: %s", SDL_GetError());
     glctx = SDL_GL_CreateContext(window);
-    if (!glctx) rt_fatal("OpenGL ES 2.0 context creation failed: %s", SDL_GetError());
+    if (!glctx) rt_fatal("OpenGL ES 2.0 context creation failed: %s%s", SDL_GetError(),
+#ifdef __APPLE__
+                         "\nmacOS needs ANGLE: put libEGL.dylib and libGLESv2.dylib next to lcs (docs/MACOS.md)."
+#else
+                         ""
+#endif
+                         );
     for (int i = 0; rt_gl_names[i]; i++) {
         rt_gl_fn[i] = (void *)SDL_GL_GetProcAddress(rt_gl_names[i]);
         size_t n = strlen(rt_gl_names[i]);
