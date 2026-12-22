@@ -2,6 +2,7 @@
  * reach (animation playback), once at start-up. Each call goes through the port, which runs the recompiled original on
  * the same memory and counts any difference ("engine: verified ..." in the log). Paths that call back into the game
  * (key frame lookup, delete, callbacks) are left out. */
+#include <math.h>
 #include "rt.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -314,6 +315,341 @@ static void test_small(CPU *c) {
     rt_log("porttest: 20000 rounds of the small ports done\n");
 }
 
+/* CPad getters without bindings (engine/src/padraw.rs): random pad states, both d-pad modes. */
+static void test_padraw(CPU *c) {
+    static const uint32_t fns[] = {0x343898, 0x3451b4, 0x3451f8, 0x34523c, 0x345280, 0x34545c, 0x345540, 0x345574, 0x3455a8, 0x3455dc, 0x34563c, 0x345660, 0x3456e0, 0x3457dc, 0x34587c, 0x3458a0, 0x345af8, 0x345b34, 0x345ce8, 0x345eac, 0x345ef8, 0x345f3c, 0x345f88, 0x345fe0, 0x3465b4, 0x3465e0, 0x346628, 0x346780, 0x3467f0, 0x34689c, 0x3468e8, 0x346948, 0x3469f8, 0x346a60, 0x346b10, 0x346b78, 0x346c28, 0x346c90, 0x346d40, 0x346e08, 0x346ed4, 0x346f1c, 0x347328, 0x3473a8, 0x347428, 0x347474, 0x3474c0, 0x34750c, 0x45d3f8, 0x45d450};
+    static const int16_t edges[] = {0, 0, 0, 1, -1, 5, -5, 6, -6, 15, -15, 16, -16, 20, -20, 21, -21, 25, -25, 26, -26,
+                                    127, -127, 255, 32767, -32768};
+    uint64_t pads = M64(G_BASE + 0x7f9280), touch = M64(G_BASE + 0x7f9bd8), inv = M64(G_BASE + 0x7f9da8);
+    uint64_t scale = M64(G_BASE + 0x7f9da0), clock = M64(G_BASE + 0x7f9208);
+    static const uint64_t last[] = {0x855424, 0x855428, 0x85542c, 0x855430, 0x855434, 0x855438};
+    static uint8_t keep_pad[0xe0], keep_last[6][2];
+    uint8_t keep_touch = M8(touch), keep_inv = M8(inv);
+    float keep_scale = MF32(scale);
+    uint32_t keep_clock = M32(clock);
+    memcpy(keep_pad, (void *)pads, sizeof keep_pad);
+    for (int k = 0; k < 6; k++) memcpy(keep_last[k], (void *)(G_BASE + last[k]), 2);
+#define EDGE() ((uint16_t)(rnd(3) ? edges[rnd(sizeof edges / sizeof *edges)] : (int)rnd(65536)))
+    for (int i = 0; i < 6000; i++) {
+        /* the menu and look functions always read the first pad, so the test uses it */
+        for (int k = 0; k < 0xe0; k += 2) M16(pads + k) = EDGE();
+        M16(pads + 0x9e) = (uint16_t)rnd(6);
+        M16(pads + 0xa2) = (uint16_t)(rnd(4) == 0);
+        for (int k = 0xdd; k < 0xe0; k++) M8(pads + k) = (uint8_t)(rnd(4) == 0);
+        M32(clock) = 100000 + rnd(1000);
+        M32(pads + 0xcc) = M32(clock) - rnd(1200);
+        M32(pads + 0xd0) = M32(clock) - rnd(400);
+        M8(touch) = (uint8_t)rnd(2);
+        M8(inv) = (uint8_t)rnd(2);
+        MF32(scale) = anyf(-3.0f, 300.0f);
+        for (int k = 0; k < 6; k++) M16(G_BASE + last[k]) = EDGE();
+        for (unsigned f = 0; f < sizeof fns / sizeof *fns; f++) call(c, fns[f], pads, rnd(2), 0, 0);
+        call(c, 0x343870, rnd(3), 0, 0, 0);
+        if (i % 8 == 0) call(c, 0x3437c0, pads, rnd(2), 0, 0);
+    }
+#undef EDGE
+    memcpy((void *)pads, keep_pad, sizeof keep_pad);
+    for (int k = 0; k < 6; k++) memcpy((void *)(G_BASE + last[k]), keep_last[k], 2);
+    M8(touch) = keep_touch;
+    M8(inv) = keep_inv;
+    MF32(scale) = keep_scale;
+    M32(clock) = keep_clock;
+    rt_log("porttest: 6000 rounds of the pad ports done\n");
+}
+
+/* cAudioManager and CGarage ports (engine/src/audio.rs, garage.rs): a made-up audio manager, random garages and car pool. */
+static uint64_t ag_x[5];
+static float ag_s[4];
+static void ag(CPU *c, uint64_t entry) {
+    CPU keep = *c;
+    for (int i = 0; i < 5; i++) c->x[i] = ag_x[i];
+    for (int i = 0; i < 4; i++) c->v[i].f[0] = ag_s[i];
+    rt_call(c, G_BASE + entry);
+    *c = keep;
+}
+#define CALL(entry, a0, a1, a2, a3, a4) \
+    (ag_x[0] = (uint64_t)(a0), ag_x[1] = (uint64_t)(a1), ag_x[2] = (uint64_t)(a2), ag_x[3] = (uint64_t)(a3), ag_x[4] = (uint64_t)(a4), ag(c, entry))
+static void floats(uint64_t at, int n, float lo, float hi) {
+    for (int i = 0; i < n; i++) MF32(at + 4 * i) = anyf(lo, hi);
+}
+static void noise(uint64_t at, int n) {
+    for (int i = 0; i < n; i++) M8(at + i) = (uint8_t)rnd(256);
+}
+struct kept { uint64_t at; int n; };
+static uint8_t ag_save[0x10000];
+static void keep_all(const struct kept *k, int count, int restore) {
+    int off = 0;
+    for (int i = 0; i < count; i++) {
+        if (restore) memcpy((void *)k[i].at, ag_save + off, k[i].n);
+        else memcpy(ag_save + off, (void *)k[i].at, k[i].n);
+        off += k[i].n;
+    }
+}
+#define GOT_(slot) M64(G_BASE + (slot))
+
+static void test_audio_garage(CPU *c) {
+    static uint8_t am_[0x7000], veh_[0x800], vec_[64], trans_[0x80], pool_[0x40], cars_[8 * 0x7b0], flags_[8];
+    uint64_t am = (uint64_t)am_, veh = (uint64_t)veh_, vec = (uint64_t)vec_, trans = (uint64_t)trans_, pool = (uint64_t)pool_;
+    uint64_t gar = GOT_(0x7f9268), cam = GOT_(0x7f9190), poolptr = GOT_(0x7f9720);
+    const struct kept kept[] = {
+        {gar, 32 * 0xe0}, {cam, 0x40}, {poolptr, 8}, {G_BASE + 0x84aec0, 1}, {G_BASE + 0x8115b8, 40}, {G_BASE + 0x850610, 4},
+        {G_BASE + 0x8115e0, 1}, {GOT_(0x7f92f0), 1}, {GOT_(0x7f92f8), 0x50}, {GOT_(0x7f9300), 1}, {GOT_(0x7f9308), 4},
+        {GOT_(0x7fb058), 4}, {GOT_(0x7fb060), 4}, {GOT_(0x7fb0a0), 4}, {GOT_(0x7fb078), 4}, {GOT_(0x7f9248) + 0x3a0, 1},
+        {GOT_(0x7f91f8) + 0x10, 1}, {GOT_(0x7f9208), 4}};
+    const int nkept = sizeof kept / sizeof *kept;
+    keep_all(kept, nkept, 0);
+    M64(poolptr) = pool;
+    M64(pool) = (uint64_t)cars_;
+    M64(pool + 8) = (uint64_t)flags_;
+    for (int i = 0; i < 4000; i++) {
+        /* audio */
+        noise(am, 0x40);
+        noise(am + 0x4800, 0x40);
+        noise(am + 0x55c0, 0x120);
+        M8(am) = (uint8_t)(rnd(5) != 0);
+        M8(am + 3) = (uint8_t)rnd(30);
+        for (int k = 0; k < 5; k++) {
+            M32(am + 0x5620 + 4 * k) = rnd(4) == 0 ? 0x161e : rnd(4) == 0 ? 0x8ed : M32(G_BASE + 0x7e5d48 + 16 * rnd(20) + 8);
+            M8(am + 0x5634 + k) = (uint8_t)rnd(3);
+            M8(am + 0x5639 + k) = (uint8_t)rnd(4);
+        }
+        int full = rnd(20) == 0;
+        for (int k = 0; k < 250; k++) M8(am + 0x1458 + 0x30 * k) = (uint8_t)(full || rnd(3));
+        M32(am + 0x4710) = rnd(250);
+        for (int k = 0; k < 10; k++) {
+            M32(am + 0x4e58 + 0x18 * k) = rnd(3);
+            M16(am + 0x4e6c + 0x18 * k) = (uint16_t)(rnd(4) ? 896 + rnd(8) : rnd(65536));
+        }
+        M32(am + 0x56a8) = rnd(1000);
+        floats(am + 0x30, 1, 0.0f, 500.0f);
+        /* finite only: GetDistanceSquared and TranslateEntity pick a different NaN sign than the original when both
+         * signs go in, which depends on the operand order the compiler chose */
+        for (int k = 0; k < 16; k++) MF32(cam + 4 * k) = pick(-5.0f, 5.0f);
+        for (int k = 0; k < 8; k++) MF32(vec + 4 * k) = pick(-500.0f, 500.0f);
+        floats(veh + 0x694, 1, -1.0f, 1.0f);
+        floats(veh + 0x798, 1, -1.0f, 1.0f);
+        floats(veh + 0x2c4, 1, -1.0f, 1.0f);
+        floats(veh + 0xa8, 1, -0.2f, 0.2f);
+        floats(trans + 0x54, 1, 0.1f, 4.0f);
+        M32(G_BASE + 0x850610) = rnd(100000);
+        M8(G_BASE + 0x8115e0) = (uint8_t)rnd(2);
+        M8(GOT_(0x7f9248) + 0x3a0) = (uint8_t)(rnd(6) == 0);
+        M8(GOT_(0x7f91f8) + 0x10) = (uint8_t)rnd(2);
+        M8(GOT_(0x7f9300)) = (uint8_t)rnd(3);
+        M32(GOT_(0x7f9208)) = rnd(1000000);
+        for (int k = 0; k < 4; k++) ag_s[k] = anyf(-1.0f, 2.0f);
+        uint32_t slot = rnd(5) | (rnd(8) == 0 ? 0x100 : 0), id = rnd(8) == 0 ? 249 + rnd(4) : rnd(250);
+        CALL(0x2f1338, am, 0, 0, 0, 0);
+        CALL(0x2f135c, am, 0, 0, 0, 0);
+        CALL(0x2f192c, am, vec, 0, 0, 0);
+        vec_[60] = (uint8_t)rnd(2);
+        CALL(0x2f1970, am, vec + 60, 0, 0, 0);
+        CALL(0x2f6230, am, veh, rnd(8), 0, 0);
+        CALL(0x2f76d4, am, rnd(64), 0, 0, 0);
+        CALL(0x2f7828, am, rnd(64), 0, 0, 0);
+        CALL(0x2f905c, am, 0, 0, 0, 0);
+        CALL(0x2f933c, am, veh, rnd(5), trans, 0);
+        CALL(0x2f9440, am, veh, rnd(5), trans, 0);
+        CALL(0x2fac0c, am, 0, 0, 0, 0);
+        CALL(0x2fc5d4, am, rnd(8), rnd(5000), 0, 0);
+        M32(vec + 32) = rnd(12);
+        M32(vec + 36) = rnd(12);
+        CALL(0x308d7c, am, vec + 32, vec + 36, rnd(8), rnd(6));
+        CALL(0x30b2a8, am, slot, 0, 0, 0);
+        CALL(0x30bcb0, am, slot, 0, 0, 0);
+        CALL(0x30bcec, am, slot, 0, 0, 0);
+        CALL(0x30bd6c, am, slot & 7, 0, 0, 0);
+        CALL(0x30be14, am, slot & 7, 0, 0, 0);
+        CALL(0x30be70, am, slot & 7, 0, 0, 0);
+        CALL(0x30d0b0, am, id, 0, 0, 0);
+        CALL(0x30d0f4, am, id, rnd(256), 0, 0);
+        CALL(0x30d324, am, id, 0, 0, 0);
+        CALL(0x30cf4c, am, rnd(20), rnd(8) ? veh : 0, 0, 0);
+        ag_s[0] = anyf(-10.0f, 200.0f);
+        ag_s[1] = anyf(0.0f, 250.0f);
+        CALL(0x30e604, am, rnd(512), 0, 0, 0);
+        CALL(0x30e670, am, vec, vec + 16, 0, 0);
+        ag_s[0] = frnd(1.0f, 200.0f); /* a range of 0 crashes the original too */
+        floats(vec, 2, -300.0f, 300.0f);
+        for (int k = 0; k < 2; k++)
+            if (MF32(vec + 4 * k) > 1e6f || MF32(vec + 4 * k) < -1e6f) MF32(vec + 4 * k) = 0.0f;
+        CALL(0x30e6e0, am, vec, 0, 0, 0);
+        CALL(0x30e73c, am, vec, 0, 0, 0);
+        CALL(0x30e860, am, rnd(10), 0, 0, 0);
+        CALL(0x310060, am, rnd(10000), 0, 0, 0);
+        CALL(0x31090c, am, 0, 0, 0, 0);
+        if (i % 16 == 0) {
+            CALL(0x30c7bc, am, 0, 0, 0, 0);
+            CALL(0x30ff3c, am, 0, 0, 0, 0);
+        }
+
+        /* garages */
+        for (int k = 0; k < 32; k++) {
+            uint64_t g = gar + 0xe0 * k;
+            float a = pick(-3.2f, 3.2f);
+            M64(g) = rnd(2);
+            M64(g + 8) = rnd(2);
+            floats(g + 0x64, 2, -6.0f, 6.0f);
+            MF32(g + 0x6c) = anyf(-3.0f, 0.0f);
+            MF32(g + 0x70) = cosf(a);
+            MF32(g + 0x74) = sinf(a);
+            MF32(g + 0x78) = -sinf(a);
+            MF32(g + 0x7c) = cosf(a);
+            MF32(g + 0x80) = anyf(0.0f, 4.0f);
+            floats(g + 0x88, 2, 0.0f, 10.0f);
+            floats(g + 0x90, 4, -8.0f, 8.0f);
+            floats(g + 0xac, 4, -20.0f, 20.0f);
+            M8(g + 0xc8) = (uint8_t)(rnd(3) == 0 ? 0 : rnd(40));
+            M8(g + 0xc9) = (uint8_t)rnd(7);
+            M8(g + 0xd6) = (uint8_t)rnd(256);
+            M8(g + 0xce) = (uint8_t)rnd(2);
+        }
+        floats(vec, 3, -8.0f, 8.0f);
+        uint32_t cars = rnd(9);
+        M32(pool + 0x10) = cars;
+        for (uint32_t k = 0; k < 8; k++) {
+            flags_[k] = (uint8_t)(rnd(5) == 0 ? 0x80 : rnd(128));
+            floats((uint64_t)cars_ + 0x7b0 * k + 0x40, 3, -8.0f, 8.0f);
+        }
+        M32(GOT_(0x7fb0a0)) = rnd(65536);
+        M32(GOT_(0x7fb078)) = rnd(4);
+        uint64_t n = rnd(32), g = gar + 0xe0 * n;
+        uint32_t model = rnd(3) == 0 ? rnd(200) : rnd(2) ? M32(GOT_(0x7fb0c0) + 4 * rnd(16)) : M32(GOT_(0x7fb0f0) + 4 * rnd(5));
+        for (int k = 0; k < 2; k++) ag_s[k] = anyf(-10.0f, 10.0f);
+        CALL(0x3c4a38, n, 0, 0, 0, 0);
+        M16(veh + 0x7c) = (uint16_t)(rnd(4) ? 0x80 + rnd(48) : rnd(65536));
+        CALL(0x3c5984, veh, 0, 0, 0, 0);
+        CALL(0x3c5af0, g, 0, 0, 0, 0);
+        CALL(0x3c61a4, g, model, 0, 0, 0);
+        CALL(0x3c8110, g, model, 0, 0, 0);
+        CALL(0x3c8294, g, model, 0, 0, 0);
+        CALL(0x3c8318, g, model, 0, 0, 0);
+        CALL(0x3c83c0, g, model, 0, 0, 0);
+        CALL(0x3c64e0, g, 0, 0, 0, 0);
+        CALL(0x3c6874, g, rnd(4) ? 0 : (uint64_t)cars_ + 0x7b0 * rnd(8), 0, 0, 0);
+        CALL(0x3c6d38, rnd(48), 0, 0, 0, 0);
+        CALL(0x3c6d5c, 0x11 + rnd(16), 0, 0, 0, 0);
+        ag_s[0] = rnd(2) ? 0.5f : pick(-1.0f, 3.0f);
+        CALL(0x3c6ec0, g, vec, 0, 0, 0);
+        CALL(0x3c7524, g, vec, 0, 0, 0);
+        CALL(0x3c7f38, n, 0, 0, 0, 0);
+        CALL(0x3c7f60, n, 0, 0, 0, 0);
+        CALL(0x3c7f84, n, 0, 0, 0, 0);
+        CALL(0x3c808c, n, 0, 0, 0, 0);
+        CALL(0x3c80c0, n, 0, 0, 0, 0);
+        CALL(0x3c80e8, n, rnd(8), 0, 0, 0);
+        CALL(0x3c8378, g, 0, 0, 0, 0);
+        CALL(0x3c83a4, g, 0, 0, 0, 0);
+        CALL(0x3c8660, n, 0, 0, 0, 0);
+        CALL(0x3c8708, rnd(4), 0, 0, 0, 0);
+        CALL(0x3c8c08, vec, 0, 0, 0, 0);
+        CALL(0x3c8f18, vec, 0, 0, 0, 0);
+        CALL(0x3c8fe0, vec, 0, 0, 0, 0);
+        CALL(0x3c5328, n, rnd(40), rnd(1000), 0, 0);
+        CALL(0x3c8d98, g, 0, 0, 0, 0);
+        if (i % 8 == 0) CALL(0x3c8cec, 0, 0, 0, 0, 0);
+    }
+    keep_all(kept, nkept, 1);
+    rt_log("porttest: 4000 rounds of the audio and garage ports done\n");
+}
+
+/* CStats and CRadar ports (engine/src/stats.rs, radar.rs): random statistics, blips and entity pools. */
+static void test_stats_radar(CPU *c) {
+    static const uint32_t stats[] = {0x364410, 0x364438, 0x364458, 0x364478, 0x3644a0, 0x3644c0, 0x3644e0, 0x364508, 0x364530, 0x364558, 0x364750, 0x36476c, 0x364788, 0x365464, 0x365540, 0x36557c, 0x3655a0, 0x3655c4, 0x3655e0, 0x365604, 0x364708, 0x364720, 0x364738, 0x365294, 0x365564, 0x3652cc, 0x3652ec, 0x36530c, 0x36532c, 0x36534c, 0x365368, 0x365384, 0x3653c0, 0x3653a0, 0x364590, 0x36464c, 0x364ed0, 0x3653dc, 0x365414, 0x36544c, 0x365480, 0x3654b8, 0x3654fc};
+    static const int stat_slots[] = {0x7fa360, 0x7fa370, 0x7fa380, 0x7fa388, 0x7fa420, 0x7fa428, 0x7fa430, 0x7fa438, 0x7fa440,
+        0x7fa448, 0x7fa458, 0x7fa490, 0x7fa498, 0x7fa4a0, 0x7fa4a8, 0x7fa4c8, 0x7fa4d0, 0x7fa4d8, 0x7fa4e0, 0x7fa510,
+        0x7fa518, 0x7fa520, 0x7fa528, 0x7fa538, 0x7fa540, 0x7fa548, 0x7fa550, 0x7fa558, 0x7fa560, 0x7fa568, 0x7fa570,
+        0x7fa578, 0x7fa5a8, 0x7fa5b0, 0x7fa5b8, 0x7fa5c0, 0x7fa5c8, 0x7fa5d0, 0x7fa5d8, 0x7fa638, 0x7fa658, 0x7fa680,
+        0x7fa688, 0x7fa690, 0x7fa6a0, 0x7fa6a8, 0x7fa6b8, 0x7f9ed0, 0x7f9ed8, 0x7f9b08};
+    enum { NS = sizeof stat_slots / sizeof *stat_slots };
+    static uint8_t saved[NS][64], keep_blips[75 * 0x3c], keep_glob[0x110], peds[8 * 0xdc0], cars[8 * 0x7b0], objs[8 * 0x270];
+    static uint8_t pools[3][0x20], flags[3][8], vec[32], out[0x1000];
+    static const int pool_slot[] = {0x7f9720, 0x7f9a38, 0x7f9a40};
+    uint8_t *const storage[] = {cars, peds, objs};
+    uint64_t blips = GOT_(0x7f9f48), money = GOT_(0x7f9120) + M8(GOT_(0x7f9118)) * 0x1a0 + 0xe0;
+    uint64_t keep_pool[3], range = GOT_(0x7f9f50), dbg = GOT_(0x7f9b10), scale_flag = GOT_(0x7f92c0) + 0x11;
+    uint32_t keep_money = M32(money), keep_range = M32(range);
+    uint8_t keep_dbg = M8(dbg), keep_scale = M8(scale_flag);
+    for (int k = 0; k < NS; k++) memcpy(saved[k], (void *)GOT_(stat_slots[k]), 64);
+    memcpy(keep_blips, (void *)blips, sizeof keep_blips);
+    memcpy(keep_glob, (void *)(G_BASE + 0x857800), sizeof keep_glob);
+    for (int k = 0; k < 3; k++) {
+        keep_pool[k] = M64(GOT_(pool_slot[k]));
+        M64(GOT_(pool_slot[k])) = (uint64_t)pools[k];
+        M64(pools[k]) = (uint64_t)storage[k];
+        M64(pools[k] + 8) = (uint64_t)flags[k];
+    }
+    for (int i = 0; i < 4000; i++) {
+        /* statistics: small values so that equal and zero records come up */
+        for (int k = 0; k < NS; k++) {
+            uint64_t at = GOT_(stat_slots[k]);
+            for (int j = 0; j < 16; j++) M32(at + 4 * j) = rnd(3) == 0 ? 0 : rnd(3) == 0 ? rnd(8) : rnd(2000) - 500;
+        }
+        for (int j = 0; j < 11; j++) MF32(GOT_(0x7fa5b0) + 4 * j) = rnd(3) == 0 ? (float)rnd(3) : anyf(0.0f, 1000.0f);
+        MF32(GOT_(0x7fa6b8)) = anyf(0.0f, 200.0f);
+        MF32(GOT_(0x7fa388)) = anyf(0.0f, 200.0f);
+        MF32(GOT_(0x7fa4d8)) = anyf(0.0f, 100.0f);
+        for (int j = 0; j < 64; j++) M8(GOT_(0x7fa5a8) + j) = (uint8_t)rnd(2);
+        for (int j = 0; j < 64; j++) M8(GOT_(0x7fa5c8) + j) = (uint8_t)rnd(2);
+        M32(money) = rnd(2000000) - 500000;
+        M8(dbg) = (uint8_t)(rnd(6) == 0);
+        for (unsigned f = 0; f < sizeof stats / sizeof *stats; f++) {
+            uint32_t a0 = rnd(3) == 0 ? rnd(2000) - 500 : rnd(16);
+            /* array indices and station flags stay inside the saved bytes */
+            if (stats[f] != 0x364750 && stats[f] != 0x36476c && stats[f] != 0x364788 && (stats[f] < 0x3652cc || stats[f] > 0x3653c0)
+                && (stats[f] < 0x365464 || stats[f] > 0x365604 || stats[f] == 0x3654b8)) a0 = rnd(16);
+            CALL(stats[f], a0, rnd(3) == 0 ? 0 : rnd(12) - 2, 0, 0, 0);
+        }
+
+        /* radar */
+        for (int k = 0; k < 3; k++)
+            for (int j = 0; j < 8; j++) flags[k][j] = (uint8_t)rnd(4);
+        int full = rnd(10) == 0;
+        for (int k = 0; k < 75; k++) {
+            uint64_t b = blips + 0x3c * k;
+            noise(b, 0x3c);
+            M32(b + 4) = rnd(6);
+            M32(b + 8) = rnd(4) == 0 ? rnd(512) - 4 : rnd(8) << 8 | rnd(4);
+            M16(b + 0x28) = (uint16_t)(rnd(5) == 0 ? 0xfffd + rnd(3) : rnd(4));
+            M8(b + 0x2b) = (uint8_t)(full || rnd(4));
+        }
+        uint32_t n = rnd(75), handle = rnd(8) == 0 ? 0xffffffffu : (uint32_t)M16(blips + 0x3c * n + 0x28) << 16 | n;
+        if (rnd(5) == 0) handle += 0x10000;
+        for (int k = 0; k < 4; k++) MF32((uint64_t)vec + 4 * k) = pick(-3000.0f, 3000.0f);
+        MF32(G_BASE + 0x857900) = pick(-1.0f, 1.0f);
+        MF32(G_BASE + 0x857904) = pick(-1.0f, 1.0f);
+        MF32(G_BASE + 0x8577a8) = pick(-3000.0f, 3000.0f);
+        MF32(G_BASE + 0x8577ac) = pick(-3000.0f, 3000.0f);
+        MF32(range) = pick(1.0f, 500.0f);
+        M8(scale_flag) = (uint8_t)rnd(2);
+        CALL(0x357460, n, rnd(4), 0, 0, 0);
+        CALL(0x357e64, n, 0, 0, 0, 0);
+        CALL(0x357e98, handle, 0, 0, 0, 0);
+        uint64_t src = (uint64_t)vec, dst = rnd(4) == 0 ? (uint64_t)vec : (uint64_t)vec + 16;
+        CALL(0x35b4f4, dst, src, 0, 0, 0);
+        CALL(0x35b55c, dst, src, rnd(16) - 2, rnd(16) - 2, 0);
+        CALL(0x35b5c0, rnd(6), vec, rnd(1000), rnd(4), 0);
+        CALL(0x35b67c, vec, 0, 0, 0, 0);
+        CALL(0x35b748, rnd(6), vec, rnd(1000), rnd(4), 0);
+        CALL(0x35b80c, rnd(6), rnd(2000), rnd(1000), rnd(4), 0);
+        CALL(0x35b9cc, handle, rnd(1000), 0, 0, 0);
+        CALL(0x35ba08, handle, rnd(3), 0, 0, 0);
+        CALL(0x35ba4c, handle, rnd(10), 0, 0, 0);
+        CALL(0x35ba9c, handle, rnd(4), 0, 0, 0);
+        CALL(0x35bcb0, handle, rnd(4), 0, 0, 0);
+        if (i % 8 == 0) CALL(0x35ce04, out, out + 0xf80, 0, 0, 0);
+    }
+    for (int k = 0; k < NS; k++) memcpy((void *)GOT_(stat_slots[k]), saved[k], 64);
+    memcpy((void *)blips, keep_blips, sizeof keep_blips);
+    memcpy((void *)(G_BASE + 0x857800), keep_glob, sizeof keep_glob);
+    for (int k = 0; k < 3; k++) M64(GOT_(pool_slot[k])) = keep_pool[k];
+    M32(money) = keep_money;
+    M32(range) = keep_range;
+    M8(dbg) = keep_dbg;
+    M8(scale_flag) = keep_scale;
+    rt_log("porttest: 4000 rounds of the stats and radar ports done\n");
+}
+
 void port_test(CPU *c) {
     static int done, waited;
     if (done) return;
@@ -324,6 +660,9 @@ void port_test(CPU *c) {
     if (!e || *e != '1') return;
     srand(1);
     test_small(c);
+    test_padraw(c);
+    test_audio_garage(c);
+    test_stats_radar(c);
     for (int i = 0; i < 4000; i++) {
         memset(nodes, 0, sizeof nodes);
         fill_assoc(assoc, hier);

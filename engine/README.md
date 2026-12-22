@@ -423,3 +423,24 @@ original (`b.le`/`b.pl` skip on unordered, `cset mi/ls` give 0).
 `game/porttest.c` `test_small` runs 20,000 rounds with edge values (59/60/119/120 seconds, negative and `INT_MIN`, NaN and infinities, clock bytes above 23/59,
 upper bits in the hour argument). Mutations (min 58 instead of 59, `-0.4` instead of `-0.5`, `>=` instead of `>`, `<=` for the range, a plain multiply-add)
 gave 3,495 shadow mismatches in 25 s; the unmodified port gives 0 over 15.5M verified calls. Built on Linux (Ubuntu 24.04), lift 190 s plus 6 files compiled.
+
+### CPad getters without a key binding (`padraw.rs`)
+
+52 functions: d-pad and stick reads, the menu edge detectors (`Gui*`, `GetAnaloguePad*`), camera and sniper look, car gun,
+`DoubleJump`, `Clear`. Shadow and random test (6,000 rounds, both d-pad modes) on an Intel Mac: 10,559,386 verified calls in
+the whole run, 0 mismatches (22 Dec 2026).
+
+### cAudioManager and CGarage (`audio.rs`, `garage.rs`)
+
+32 audio functions (volume and pan maths, entity and mission audio bookkeeping, crime ageing, skid values) and 30 garage
+functions (door state, collect-these-cars lists, point-in-garage tests). Shadow and random test (4,000 rounds) on an Intel
+Mac: 10,789,423 verified calls in the whole run, 0 mismatches (22 Dec 2026). The random test uses only finite values for
+the camera and points of `GetDistanceSquared` and `TranslateEntity`: with NaNs of both signs their results differ from the
+original in the NaN's sign bit.
+
+### CStats and CRadar (`stats.rs`, `radar.rs`)
+
+43 statistics functions (records, counters, favourite radio station, criminal rating) and 15 radar functions (creating and
+changing blips, radar/world transforms, the blip part of a save). Shadow and random test (4,000 rounds) on an Intel Mac:
+11,051,810 verified calls in the whole run, 0 mismatches (22 Dec 2026). `FindCriminalRatingNumber` reads counters that the
+test sets to small values; the radar transforms are tested with finite inputs.
