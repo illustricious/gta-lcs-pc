@@ -37,7 +37,7 @@ Recent ports: `CPhysical` collision and friction, the surface table, and the fir
 2. The rest of the game logic: peds, vehicles, world, camera, scripts.
 3. Separate the engine from guest memory: a pure Rust core with its own types, plus an adapter to the original layout.
 4. The renderer and other library code, last.
-5. Other platforms: Linux (deb, rpm, Flatpak), macOS (Intel and Apple Silicon) and FreeBSD. The platform layer has started (`runtime/platform/`) and there is a Linux x86_64 build that has not been tested on a real machine yet; only Windows is known to work.
+5. Other platforms: Linux (deb, rpm, Flatpak), macOS (Intel and Apple Silicon) and FreeBSD. The platform layer has started (`runtime/platform/`) and there is a Linux x86_64 build with an installer ([packaging/linux](packaging/linux/README.md)), tested on Ubuntu 24.04.
 
 Even with everything rewritten, you still need your own copy of the game: models, textures, audio and mission scripts come from it.
 

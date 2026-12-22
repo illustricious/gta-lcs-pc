@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build and run on Linux (made for Linux Mint 22 / Ubuntu 24.04). Tested on Ubuntu 24.04 (Mesa Intel, SDL 3.4.18).
+# Developer build on Linux (made for Linux Mint 22 / Ubuntu 24.04). Players: use packaging/linux/install.sh. Tested on Ubuntu 24.04 (Mesa Intel, SDL 3.4.18).
 # Needs, copied from the Windows PC along with the sources: build/recomp/{G,M,O} (generated C) and build/data (your game).
 #   bash tools/linux_build.sh deps    # once: packages, Rust, SDL3 (asks for your password)
 #   bash tools/linux_build.sh         # build build/lcs

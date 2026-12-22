@@ -1,0 +1,230 @@
+#!/usr/bin/env bash
+# GTA: Liberty City Stories PC - Linux installer (x86_64; made for Ubuntu 24.04 / Linux Mint 22).
+#
+# Contains no game code and no game data. On your PC it
+#   1. checks (and with your OK installs, via apt) the build tools and SDL3,
+#   2. copies the data of YOUR OWN Android copy of the game: from a phone over ADB, or from APK files,
+#   3. recompiles libGame.so into a native `lcs` (about 5-25 min depending on the CPU),
+#   4. adds a menu entry (and ~/.local/bin/lcs).
+#
+#   bash packaging/linux/install.sh                       # asks where the game comes from
+#   bash packaging/linux/install.sh --apks ~/apks         # folder with base.apk + split_config.*.apk
+#   bash packaging/linux/install.sh --apk game.apk        # one merged APK
+#   bash packaging/linux/install.sh --adb                 # pull from a phone (USB debugging)
+#   bash packaging/linux/install.sh --uninstall           # saves in ~/Documents/Rockstar Games are kept
+# Options: --prefix DIR (default ~/.local/share/lcs)  --obb FILE (old main.*.obb: radio)  --jobs N
+#          --yes (no questions, apt installs allowed)  --skip-deps  --no-build  --no-menu
+set -euo pipefail
+
+REPO_URL=${LCS_REPO_URL:-https://github.com/illustricious/gta-lcs-pc}
+SDL_TAG=release-3.4.18
+PY_WHEELS=(capstone==5.0.6 pyelftools==0.32)
+# sha256 of the wheels above (manylinux x86_64 / pure Python), checked after the download
+SHA_capstone=0358855773100bb91ae6681fabce7299df83156945ba943f6211061a592c54a6
+SHA_pyelftools=013df952a006db5e138b1edf6d8a68ecc50630adbd0d83a2d41e7f846163d738
+APT_PKGS=(build-essential clang cmake git curl pkg-config python3 unzip
+    libgles-dev libegl-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev
+    libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev
+    libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev libdrm-dev libgbm-dev)
+
+PREFIX=${XDG_DATA_HOME:-$HOME/.local/share}/lcs
+SRC_KIND="" SRC_ARG="" OBB="" JOBS=$(nproc) YES=0 DEPS=1 BUILD=1 MENU=1 UNINSTALL=0
+say() { printf '\n==> %s\n' "$*"; }
+die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
+ask() { # ask "question" -> 0 for yes
+    [ "$YES" = 1 ] && return 0
+    [ -t 0 ] || return 1
+    read -r -p "$1 [y/N] " a; [[ $a == [yY]* ]]
+}
+
+while [ $# -gt 0 ]; do
+    case $1 in
+        --apks) SRC_KIND=apks; SRC_ARG=${2:?}; shift 2 ;;
+        --apk) SRC_KIND=apk; SRC_ARG=${2:?}; shift 2 ;;
+        --adb) SRC_KIND=adb; shift ;;
+        --obb) OBB=${2:?}; shift 2 ;;
+        --prefix) PREFIX=${2:?}; shift 2 ;;
+        --jobs) JOBS=${2:?}; shift 2 ;;
+        --yes|-y) YES=1; shift ;;
+        --skip-deps) DEPS=0; shift ;;
+        --no-build) BUILD=0; shift ;;
+        --no-menu) MENU=0; shift ;;
+        --uninstall) UNINSTALL=1; shift ;;
+        -h|--help) sed -n 2,17p "$0"; exit 0 ;;
+        *) die "unknown option: $1 (see --help)" ;;
+    esac
+done
+PREFIX=$(realpath -m "$PREFIX")
+DESKTOP=${XDG_DATA_HOME:-$HOME/.local/share}/applications/lcs.desktop
+LINK=$HOME/.local/bin/lcs
+
+if [ $UNINSTALL = 1 ]; then
+    say "Uninstall: $PREFIX"
+    case $PREFIX in /|"$HOME"|"$HOME/") die "refusing to remove $PREFIX" ;; esac
+    ask "Remove $PREFIX, the menu entry and ~/.local/bin/lcs? (saves in ~/Documents/Rockstar Games are kept)" || exit 1
+    rm -rf "$PREFIX"; rm -f "$DESKTOP"; [ -L "$LINK" ] && rm -f "$LINK"
+    echo "Removed."; exit 0
+fi
+
+[ "$(uname -m)" = x86_64 ] || die "x86_64 only (the build uses -march=haswell)"
+grep -qm1 avx2 /proc/cpuinfo || die "this CPU has no AVX2/FMA (Haswell or newer is required)"
+
+# ---- sources: this checkout, or a fresh clone -------------------------------------------------------------
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+ROOT=$(cd "$HERE/../.." 2>/dev/null && pwd || true)
+CLEAN=""
+trap '[ -n "$CLEAN" ] && rm -rf "$CLEAN"' EXIT
+if [ ! -f "$ROOT/build.py" ]; then
+    command -v git >/dev/null || die "git is needed to fetch the sources"
+    ROOT=$(mktemp -d); CLEAN=$ROOT
+    say "Fetching the sources from $REPO_URL"
+    git clone --depth 1 "$REPO_URL" "$ROOT"
+fi
+
+# ---- what to install from --------------------------------------------------------------------------------
+if [ -z "$SRC_KIND" ]; then
+    if [ -t 0 ]; then
+        echo "Where is your copy of GTA: Liberty City Stories (Android)?"
+        echo "  1) a phone with the game installed, over USB (ADB)"
+        echo "  2) APK files on this PC (base.apk + split_config.arm64_v8a.apk + the asset pack)"
+        echo "  3) one merged APK"
+        read -r -p "Choose 1-3: " n
+        case $n in
+            1) SRC_KIND=adb ;;
+            2) SRC_KIND=apks; read -r -e -p "Folder with the .apk files: " SRC_ARG ;;
+            3) SRC_KIND=apk; read -r -e -p "Path of the .apk: " SRC_ARG ;;
+            *) die "no source chosen" ;;
+        esac
+        SRC_ARG=${SRC_ARG/#\~/$HOME}
+        if [ -z "$OBB" ] && [ $SRC_KIND != adb ]; then
+            read -r -e -p "Old main.*.obb for the radio stations (Enter to skip): " OBB; OBB=${OBB/#\~/$HOME}
+        fi
+    else
+        SRC_KIND=adb
+    fi
+fi
+case $SRC_KIND in
+    apks) [ -d "$SRC_ARG" ] || die "not a folder: $SRC_ARG" ;;
+    apk) [ -f "$SRC_ARG" ] || die "not a file: $SRC_ARG" ;;
+esac
+[ -z "$OBB" ] || [ -f "$OBB" ] || die "not a file: $OBB"
+
+# ---- 1. build tools --------------------------------------------------------------------------------------
+if [ $DEPS = 1 ]; then
+    say "Checking the build tools"
+    if command -v apt-get >/dev/null; then
+        missing=()
+        for p in "${APT_PKGS[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
+        if [ ${#missing[@]} -gt 0 ]; then
+            echo "Missing packages: ${missing[*]}"
+            ask "Install them with sudo apt-get?" || die "install them, or rerun with --yes (or --skip-deps if you have them)"
+            sudo apt-get update
+            sudo apt-get install -y "${missing[@]}"
+        fi
+    else
+        for c in clang cmake git pkg-config python3; do command -v $c >/dev/null || die "$c is missing (no apt here: install clang, cmake, git, pkg-config, python3 and the SDL3 build dependencies)"; done
+    fi
+fi
+for c in clang python3 pkg-config; do command -v $c >/dev/null || die "$c is missing"; done
+mkdir -p "$PREFIX"
+LOG=$PREFIX/install.log; : >"$LOG"
+export PKG_CONFIG_PATH=${PKG_CONFIG_PATH:-}
+
+if ! pkg-config --exists sdl3 && [ ! -f "$PREFIX/sdl3/lib/pkgconfig/sdl3.pc" ] && [ ! -f "$PREFIX/sdl3/lib64/pkgconfig/sdl3.pc" ]; then
+    say "SDL3 is not installed: building $SDL_TAG into $PREFIX/sdl3 (no sudo)"
+    tmp=$(mktemp -d)
+    git clone --depth 1 --branch "$SDL_TAG" https://github.com/libsdl-org/SDL.git "$tmp/sdl" >>"$LOG" 2>&1
+    cmake -S "$tmp/sdl" -B "$tmp/b" -DCMAKE_BUILD_TYPE=Release -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DCMAKE_INSTALL_PREFIX="$PREFIX/sdl3" >>"$LOG" 2>&1
+    cmake --build "$tmp/b" -j"$JOBS" >>"$LOG" 2>&1
+    cmake --install "$tmp/b" >>"$LOG" 2>&1
+    rm -rf "$tmp"
+fi
+for d in "$PREFIX/sdl3/lib/pkgconfig" "$PREFIX/sdl3/lib64/pkgconfig"; do
+    [ -d "$d" ] && export PKG_CONFIG_PATH="$d:$PKG_CONFIG_PATH" && export CPATH="$PREFIX/sdl3/include:${CPATH:-}"
+done
+pkg-config --exists sdl3 || die "SDL3 not found by pkg-config"
+echo "SDL3 $(pkg-config --modversion sdl3)"
+
+# cargo builds the Rust engine; without it engine/prebuilt/x86_64-unknown-linux-gnu is used
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+if ! command -v cargo >/dev/null && [ ! -f "$ROOT/engine/prebuilt/x86_64-unknown-linux-gnu/liblcs_engine.a" ]; then
+    echo "Rust (cargo) is needed for the engine."
+    ask "Install Rust with rustup (to ~/.cargo, no sudo)?" || die "install Rust: https://rustup.rs"
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+    . "$HOME/.cargo/env"
+fi
+
+# capstone + pyelftools (pinned wheels, hash-checked) for the recompiler
+PYDEPS=$PREFIX/.pydeps
+if ! PYTHONPATH=$PYDEPS python3 -c 'import capstone, elftools' 2>/dev/null; then
+    say "Fetching the recompiler's Python packages (${PY_WHEELS[*]})"
+    PYDEPS=$PYDEPS SHA_capstone=$SHA_capstone SHA_pyelftools=$SHA_pyelftools python3 - "${PY_WHEELS[@]}" <<'PY'
+import hashlib, io, json, os, sys, urllib.request, zipfile
+dest = os.environ['PYDEPS']
+os.makedirs(dest, exist_ok=True)
+for spec in sys.argv[1:]:
+    name, version = spec.split('==')
+    info = json.load(urllib.request.urlopen('https://pypi.org/pypi/%s/%s/json' % (name, version)))
+    want = os.environ['SHA_' + name]
+    for f in info['urls']:
+        if f['digests']['sha256'] == want:
+            data = urllib.request.urlopen(f['url']).read()
+            if hashlib.sha256(data).hexdigest() != want:
+                sys.exit('%s: checksum mismatch' % f['filename'])
+            zipfile.ZipFile(io.BytesIO(data)).extractall(dest)
+            print('  ' + f['filename'])
+            break
+    else:
+        sys.exit('%s %s: pinned wheel not found on PyPI' % (name, version))
+PY
+fi
+PYTHONPATH=$PYDEPS python3 -c 'import capstone, elftools' || die "capstone/pyelftools unusable"
+
+# ---- 2. game data ----------------------------------------------------------------------------------------
+say "Importing the game data"
+args=(--dest "$PREFIX/data")
+case $SRC_KIND in apks) args+=(--apks "$SRC_ARG") ;; apk) args+=(--apk "$SRC_ARG") ;; esac
+[ -z "$OBB" ] || args+=(--obb "$OBB")
+python3 "$ROOT/packaging/linux/lcs_data.py" "${args[@]}"
+[ -f "$PREFIX/data/lib/libGame.so" ] || die "libGame.so missing after the import"
+
+[ $BUILD = 1 ] || { echo "--no-build: stopping after the data import ($PREFIX/data)."; exit 0; }
+
+# ---- 3. recompile ----------------------------------------------------------------------------------------
+say "Copying the sources to $PREFIX/src"
+rm -rf "$PREFIX/src"; mkdir -p "$PREFIX/src"
+(cd "$ROOT" && tar -c --exclude=engine/target --exclude=.git build.py engine game runtime translator tools) | tar -x -C "$PREFIX/src"
+
+say "Recompiling libGame.so with $JOBS jobs (lift, compile, link). This takes a while; log: $LOG"
+set +e
+(cd "$PREFIX/src" && PYTHONPATH=$PYDEPS python3 -u build.py --jobs "$JOBS" --libs "$PREFIX/data/lib" --out "$PREFIX/.build" --exe "$PREFIX/lcs" 2>&1) \
+    | tee -a "$LOG" | grep --line-buffered -E '^(lib[A-Za-z_0-9]+\.so:|imports:|  compiled|built|FAILED|error|command failed)'
+status=${PIPESTATUS[0]}
+set -e
+if [ "$status" != 0 ] || [ ! -x "$PREFIX/lcs" ]; then
+    echo; tail -n 25 "$LOG"; die "the build failed (full log: $LOG)"
+fi
+rm -rf "$PREFIX/.build"   # generated C and objects (hundreds of MB); rerun the installer to rebuild
+
+# ---- 4. menu entry ---------------------------------------------------------------------------------------
+if [ $MENU = 1 ]; then
+    icon=$(ls -S "$PREFIX"/data/res/mipmap-*/ic_launcher.png 2>/dev/null | head -n1 || true)
+    [ -z "$icon" ] || cp "$icon" "$PREFIX/lcs.png"
+    mkdir -p "$(dirname "$DESKTOP")" "$(dirname "$LINK")"
+    cat >"$DESKTOP" <<DESK
+[Desktop Entry]
+Type=Application
+Name=GTA: Liberty City Stories PC
+Comment=Recompiled Android version
+Exec="$PREFIX/lcs"
+Path=$PREFIX
+Icon=$( [ -f "$PREFIX/lcs.png" ] && echo "$PREFIX/lcs.png" || echo applications-games )
+Terminal=false
+Categories=Game;
+DESK
+    ln -sfn "$PREFIX/lcs" "$LINK"
+    command -v update-desktop-database >/dev/null && update-desktop-database "$(dirname "$DESKTOP")" 2>/dev/null || true
+fi
+
+say "Done. Start it from the application menu, or run: $PREFIX/lcs"
+echo "Saves, lcs.ini and lcs.log: ~/Documents/Rockstar Games/GTA Liberty City Stories"
