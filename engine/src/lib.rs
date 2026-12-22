@@ -59,6 +59,17 @@ mod worldadd; // entity lists: CWorld::Add/Remove, moving list, CPhysical::Remov
 mod worldq; // pool handles, sector list scans, uses change_at!
 mod animmgr; // small CAnimManager / CAnimBlendAssociation functions, uses change_at!
 mod small; // CStats/CClock conversions, CRange2D, door and sphere tests
+#[macro_use]
+mod change; // change!, for the modules below
+#[macro_use]
+mod effect; // effect!, ports that call other functions
+mod debug; // CDebug frame metrics
+mod phone; // CPhoneInfo
+mod sprite; // CSprite2d vertices
+mod zones; // CTheZones
+mod phoneupdate; // CPhoneInfo::Update
+mod spritedraw; // CSprite2d drawing and textures
+mod zonetree; // CTheZones set-up, lookups and saving
 pub mod verify;
 mod wheel;
 

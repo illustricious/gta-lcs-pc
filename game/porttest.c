@@ -650,6 +650,614 @@ static void test_stats_radar(CPU *c) {
     rt_log("porttest: 4000 rounds of the stats and radar ports done\n");
 }
 
+/* CDebug, CTheZones, CPhoneInfo and CSprite2d ports (engine/src/debug.rs, zones.rs, phone.rs, sprite.rs): random counters,
+ * a made-up zone tree, phone list and object pool, and random sprite rectangles. */
+static uint64_t rg_x[8];
+static float rg_s[8];
+static uint8_t rg_stack[256];
+static void rg(CPU *c, uint64_t entry) {
+    CPU keep = *c;
+    for (int i = 0; i < 8; i++) c->x[i] = rg_x[i], c->v[i].f[0] = rg_s[i];
+    c->x[31] = ((uint64_t)rg_stack + 128) & ~15ull; /* stack arguments of SetZonePedInfo */
+    rt_call(c, G_BASE + entry);
+    *c = keep;
+}
+#define RG(entry, a0, a1, a2) (rg_x[0] = (uint64_t)(a0), rg_x[1] = (uint64_t)(a1), rg_x[2] = (uint64_t)(a2), rg(c, entry))
+
+static void test_debug_zones(CPU *c) {
+    static const int dbg_slots[] = {0x7f97e0, 0x7f97e8, 0x7f97f0, 0x7f97f8, 0x7f9800};
+    static const uint32_t add[] = {0x32ed54, 0x32ed7c, 0x32eda4, 0x32edcc, 0x32edf4};
+    static const uint32_t get[] = {0x32ee1c, 0x32ef38, 0x32f054, 0x32f170, 0x32f208, 0x32f324, 0x32f440, 0x32f460};
+    static uint8_t keep[5][120], tz[0x80], nav[72 * 0x48], info[8 * 0x48], infos[8 * 0x44], point[16];
+    static uint16_t groups[2][16];
+    uint64_t index = GOT_(0x7f97d8), t = (uint64_t)tz;
+    uint32_t keep_index = M32(index);
+    for (int k = 0; k < 5; k++) memcpy(keep[k], (void *)GOT_(dbg_slots[k]), 120);
+    for (int i = 0; i < 4000; i++) {
+        for (int k = 0; k < 5; k++)
+            for (int j = 0; j < 30; j++) M32(GOT_(dbg_slots[k]) + 4 * j) = rnd(3) ? rnd(100000) : (uint32_t)rand() << 1 ^ (uint32_t)rand();
+        M32(index) = rnd(30);
+        for (unsigned f = 0; f < 5; f++) RG(add[f], rnd(2000000) - 1000000, 0, 0);
+        for (unsigned f = 0; f < 8; f++) RG(get[f], 0, 0, 0);
+        RG(0x32ecf4, 0, 0, 0);
+
+        /* zones */
+        int n = 1 + rnd(30);
+        memset(nav, 0, sizeof nav);
+        for (int k = 0; k < n; k++) {
+            uint64_t z = (uint64_t)nav + 0x48 * k;
+            for (int j = 0; j < 3; j++) MF32(z + 8 + 4 * j) = anyf(-20.0f, 1.0f), MF32(z + 0x14 + 4 * j) = anyf(-1.0f, 20.0f);
+            M32(z + 0x20) = rnd(3);
+            if (!k) continue;
+            uint64_t parent = (uint64_t)nav + 0x48 * rnd(k);
+            M64(z + 0x38) = parent;
+            M64(z + 0x40) = M64(parent + 0x30);
+            M64(parent + 0x30) = z;
+        }
+        for (int k = 0; k < 8; k++) M16((uint64_t)info + 0x48 * k + 0x28) = rnd(8), M16((uint64_t)info + 0x48 * k + 0x2a) = rnd(8);
+        noise((uint64_t)infos, sizeof infos);
+        noise(t, sizeof tz);
+        M64(t + 8) = (uint64_t)nav;
+        M64(t + 0x10) = (uint64_t)info;
+        M64(t + 0x18) = (uint64_t)infos;
+        M16(t + 0x7a) = rnd(6);
+        for (int j = 0; j < 6; j++) M16(t + 0x30 + 2 * j) = rnd(n);
+        for (int j = 0; j < 3; j++) MF32((uint64_t)point + 4 * j) = anyf(-15.0f, 15.0f);
+        uint64_t zone = (uint64_t)nav + 0x48 * rnd(n);
+        RG(0x38124c, t, point, 0);
+        RG(0x38009c, t, point, zone);
+        rg_x[3] = rnd(2);
+        RG(0x38065c, t, point, rnd(2));
+        RG(0x3812f8, t, rnd(8) ? zone : 0, 0);
+        RG(0x381320, t, (int)rnd(40) - 1, 0);
+        RG(0x381200, t, zone, 0);
+        RG(0x37fe9c, t, 0, 0);
+        for (int k = 0; k < 2; k++)
+            for (int j = 0; j < 16; j++) groups[k][j] = rnd(65536);
+        for (int k = 0; k < 8; k++) rg_x[k] = rnd(65536), M16((((uint64_t)rg_stack + 128) & ~15ull) + 8 * k) = rnd(65536);
+        rg_x[0] = t, rg_x[1] = rnd(8), rg_x[2] = rnd(3);
+        rg(c, 0x38091c);
+        rg_x[3] = rnd(65536), rg_x[4] = rnd(65536), rg_x[5] = (uint64_t)groups[0];
+        RG(0x3807c4, t, rnd(8), rnd(3));
+        rg_x[3] = (uint64_t)groups[0], rg_x[4] = (uint64_t)groups[1];
+        RG(0x38086c, t, rnd(8), rnd(3));
+        rg_x[3] = rnd(65536);
+        RG(0x3809bc, t, rnd(8), rnd(3));
+        rg_x[3] = rnd(65536);
+        RG(0x3809f0, t, rnd(8), rnd(3));
+        rg_x[3] = rnd(65536);
+        RG(0x380a28, t, rnd(8), rnd(3));
+    }
+    for (int k = 0; k < 5; k++) memcpy((void *)GOT_(dbg_slots[k]), keep[k], 120);
+    M32(index) = keep_index;
+}
+
+static void test_phone(CPU *c) {
+    static uint8_t ph[0x14a8], saved[0x14a8], objs[16 * 0x90], flags[16], pool[0x20], model[0x80], vec[16], keep_info[0x14a8], keep_glob[0x1c];
+    uint64_t poolptr = GOT_(0x7f9ee8), modelptr = GOT_(0x7f9608), global = GOT_(0x7f9a18);
+    uint64_t keep_pool = M64(poolptr), keep_model = M64(modelptr), p = (uint64_t)ph;
+    uint32_t size_word = 0;
+    memcpy(keep_info, (void *)global, sizeof keep_info);
+    memcpy(keep_glob, (void *)(G_BASE + 0x890614), sizeof keep_glob);
+    M64(poolptr) = (uint64_t)pool;
+    M64(modelptr) = (uint64_t)model;
+    M64(pool) = (uint64_t)objs;
+    M64(pool + 8) = (uint64_t)flags;
+    for (int i = 0; i < 4000; i++) {
+        uint32_t size = rnd(14), count = rnd(61), id = rnd(60);
+        M32(pool + 0x10) = size;
+        noise((uint64_t)objs, sizeof objs);
+        M16((uint64_t)model + 0x54) = rnd(2);
+        for (int k = 0; k < 16; k++) flags[k] = rnd(4) ? rnd(128) : 128 + rnd(128), M16((uint64_t)objs + 0x90 * k + 0x7c) = rnd(2);
+        noise(p, sizeof ph);
+        M32(p) = count;
+        for (int k = 0; k < 60; k++) {
+            uint64_t at = p + 8 + 0x58 * k;
+            MF32(at) = pick(-50.0f, 50.0f), MF32(at + 4) = pick(-50.0f, 50.0f);
+            M64(at + 0x48) = rnd(3) && size ? (uint64_t)objs + 0x90 * rnd(size) : 0;
+            M32(at + 0x50) = rnd(10);
+            M32(global + 0x58 + 0x58 * k) = rnd(3) == 0;
+        }
+        uint32_t k = rnd(60);
+        for (int j = 0; j < 3; j++) MF32((uint64_t)vec + 4 * j) = anyf(-60.0f, 60.0f);
+        if (rnd(2)) memcpy(vec, ph + 8 + 0x58 * k, 8);
+        M8(G_BASE + 0x890614) = rnd(2);
+        M64(G_BASE + 0x890618) = rnd(2) ? p + 0x58 * id + 8 : 0;
+        RG(0x3d3ac8, p, vec, 0);
+        RG(0x3d4224, p, vec, 0);
+        RG(0x3d442c, p, id, 0);
+        RG(0x3d445c, p, id, 0);
+        for (int j = 3; j < 8; j++) rg_x[j] = rnd(1000);
+        RG(0x3d43bc, p, id, rnd(3) ? rnd(1000) + 1 : 0);
+        for (int j = 3; j < 8; j++) rg_x[j] = rnd(1000);
+        RG(0x3d43f4, p, id, rnd(3) ? rnd(1000) + 1 : 0);
+        RG(0x3d447c, p, saved, &size_word);
+        /* a save written by the game: 0 or pool index + 1 */
+        noise((uint64_t)saved, sizeof saved);
+        for (int j = 0; j < 60; j++) M64((uint64_t)saved + 8 + 0x58 * j + 0x48) = rnd(3) && size ? rnd(size) + 1 : 0;
+        RG(0x3d453c, p, saved, 0);
+        if (i % 4 == 0) RG(0x3d386c, p, 0, 0);
+        RG(0x3d39c4, p, 0, 0);
+    }
+    M64(poolptr) = keep_pool;
+    M64(modelptr) = keep_model;
+    memcpy((void *)global, keep_info, sizeof keep_info);
+    memcpy((void *)(G_BASE + 0x890614), keep_glob, sizeof keep_glob);
+}
+
+static void test_sprite(CPU *c) {
+    static const int words[] = {0x7fc588, 0x7fc590, 0x7fc598, 0x7fc5a0, 0x7fc578, 0x7fc580};
+    static uint8_t keep[0x400];
+    static float rect[4], pos[128], uv[128];
+    static uint32_t colours[64];
+    uint64_t vb = GOT_(0x7fa1e8), narrow = GOT_(0x7fa1b8), wide = GOT_(0x7f9698);
+    uint32_t keep_words[6];
+    uint8_t keep_narrow = M8(narrow), keep_wide = M8(wide);
+    for (int k = 0; k < 6; k++) keep_words[k] = M32(GOT_(words[k]));
+    memcpy(keep, (void *)vb, sizeof keep);
+    for (int i = 0; i < 4000; i++) {
+        noise(vb, 0x400);
+        for (int k = 0; k < 4; k++) rect[k] = anyf(-40000.0f, 40000.0f);
+        for (int k = 0; k < 128; k++) pos[k] = anyf(-40000.0f, 40000.0f), uv[k] = anyf(-0.5f, 1.5f);
+        for (int k = 0; k < 64; k++) colours[k] = (uint32_t)rand() << 1 ^ (uint32_t)rand();
+        for (int k = 0; k < 3; k++) MF32(GOT_(words[k])) = anyf(-3.0f, 3.0f);
+        MF32(GOT_(0x7fc590)) = anyf(-40000.0f, 40000.0f);
+        M32(GOT_(0x7fc578)) = rnd(4) == 0 ? 0 : rnd(800) - 20;
+        M32(GOT_(0x7fc580)) = rnd(2000) - 20;
+        M8(narrow) = rnd(2), M8(wide) = rnd(2);
+        for (int k = 0; k < 8; k++) rg_s[k] = anyf(-40000.0f, 40000.0f);
+        RG(0x4a36f0, 0, 0, 0);
+        RG(0x4a37bc, 0, 0, 0);
+        RG(0x4a3278, 0, 0, 0);
+        rg_x[3] = (uint64_t)&colours[2], rg_x[4] = (uint64_t)&colours[3], rg_x[5] = rnd(2);
+        RG(0x4a3afc, rect, &colours[0], &colours[1]);
+        rg_x[3] = (uint64_t)&colours[3];
+        RG(0x4a4858, &colours[0], &colours[1], &colours[2]);
+        int n = (int)rnd(36) - 2;
+        rg_x[3] = (uint64_t)colours;
+        RG(0x4a4e58, n, pos, uv);
+        RG(0x4a4f54, n, pos, colours);
+        RG(0x4a5004, n, pos, 0);
+        rg_x[3] = (uint64_t)&colours[2], rg_x[4] = (uint64_t)&colours[3];
+        RG(0x4a5ab8, rect, &colours[0], &colours[1]);
+        rg_s[0] = pick(1.0f, 2048.0f), rg_s[1] = pick(1.0f, 2048.0f);
+        RG(0x4a5c28, 0, 0, 0);
+        RG(0x4a3220, 0, 0, 0);
+    }
+    memcpy((void *)vb, keep, sizeof keep);
+    for (int k = 0; k < 6; k++) M32(GOT_(words[k])) = keep_words[k];
+    M8(narrow) = keep_narrow, M8(wide) = keep_wide;
+    rt_log("porttest: 4000 rounds of the debug, zone, phone and sprite ports done\n");
+}
+
+/* The functions of those four classes that call other functions, and the rest: each one runs as the original and as the
+ * port on the same memory, with the callees replaced by recorders. What they were called with, the memory ranges and
+ * the result have to agree. */
+static struct { int on; uint32_t seed; int n; uint64_t log[2048]; } fx;
+static uint8_t fx_arena[0x10000];
+static size_t fx_used;
+static uint64_t fx_ped, fx_vehicle, fx_assoc;
+static void fx_note(uint64_t v) { if (fx.n < 2048) fx.log[fx.n++] = v; }
+static uint32_t fx_next(void) { fx.seed ^= fx.seed << 13; fx.seed ^= fx.seed >> 17; fx.seed ^= fx.seed << 5; return fx.seed; }
+static void fx_bytes(uint64_t at, int n) {
+    uint64_t h = 1469598103934665603ull;
+    for (int i = 0; i < n; i++) h = (h ^ M8(at + i)) * 1099511628211ull;
+    fx_note(h);
+}
+static void fx_text(uint64_t at) { fx_bytes(at, (int)strlen((const char *)at)); }
+#define FAKE(addr, ...) \
+    extern void G_##addr##_orig(CPU *c); \
+    void G_##addr(CPU *c) { \
+        if (!fx.on) { G_##addr##_orig(c); return; } \
+        fx_note(0x##addr); \
+        __VA_ARGS__ \
+    }
+#define W(n) ((uint32_t)c->x[n])
+FAKE(515b50, fx_note(W(0)); fx_note(c->x[1]);)
+FAKE(57dd64, fx_note(c->x[0]); fx_note(W(1) & 1); fx_note(W(2) & 1); fx_note(W(3) & 1);)
+FAKE(516a40, fx_note(W(0)); fx_note(W(2)); fx_bytes(c->x[1], 16 * W(2));)
+FAKE(516cc8, fx_note(W(0)); fx_note(W(2)); fx_note(W(4)); fx_bytes(c->x[1], 16 * W(2)); fx_bytes(c->x[3], 2 * W(4));)
+FAKE(59df94, for (int k = 0; k < 4; k++) fx_note(c->x[k]); fx_note(W(4) & 1);)
+FAKE(51980c, fx_note(c->x[0]); c->v[0].f[0] = 0.1f + (float)(fx_next() % 100) / 37.0f;)
+FAKE(5181f8, fx_note(c->x[0]); c->x[0] = 1;)
+FAKE(5187f8, fx_text(c->x[0]); fx_note(c->x[1]); fx_note(W(2)); c->x[0] = fx_next();)
+FAKE(518718, fx_note(c->x[0]); c->x[0] = (uint64_t)fx_arena + 0x100;)
+FAKE(555728, fx_text(c->x[0]); fx_text(c->x[1]); fx_text(c->x[2]); fx_note(W(3) & 1); fx_note(W(4) & 1);
+     c->x[0] = fx_next() % 3 ? 0 : (uint64_t)fx_arena + 0x8000;)
+FAKE(2e1d20, uint32_t size = W(0); fx_note(size); c->x[0] = (uint64_t)fx_arena + fx_used; fx_used += (size + 15) & ~15u;)
+FAKE(354150, c->x[0] = fx_ped;)
+FAKE(354114, c->x[0] = fx_vehicle;)
+FAKE(354afc, fx_note(c->x[0]); fx_note(W(1) & 1);)
+FAKE(2ef998, fx_note(c->x[0]); fx_note(W(1)); c->x[0] = fx_next() % 3 ? fx_assoc : 0;)
+FAKE(2ea8e0, fx_note(c->x[0]); fx_note(W(1)); fx_note(W(2)); fx_note((uint32_t)c->v[0].d[0]); c->x[0] = fx_next() % 3 ? fx_assoc : 0;)
+FAKE(2e0ae8, c->x[0] = fx_next();)
+FAKE(30f808, fx_note(W(0) & 0xff); fx_note(c->x[1]);)
+FAKE(3308cc, fx_note(c->x[0]);)
+FAKE(35244c, fx_note(c->x[0]); fx_note((uint32_t)c->v[0].d[0]);)
+FAKE(3d3660, fx_note(c->x[0]); fx_note(c->x[1]);)
+FAKE(354174, for (int k = 0; k < 3; k++) MF32(c->x[8] + 4 * k) = (float)(fx_next() % 41) - 20.0f;)
+FAKE(32ea2c, fx_note(W(0) & 0xff); fx_note(W(1) & 0xff); c->x[0] = fx_next() & 1;)
+FAKE(2d2eb8, for (int k = 0; k < 6; k++) fx_note(k < 2 ? c->x[k] : W(k));)
+FAKE(2d2ddc, fx_note(c->x[0]); fx_note(c->x[1]);)
+#undef W
+
+/* a range of n bytes; n == -1 names a std::string (compared by content, emptied before each run) */
+struct range { uint64_t at; int n; };
+static uint8_t fx_before[0x20000], fx_first[0x20000], fx_second[0x20000];
+static struct range fx_ranges[64];
+static int fx_nranges, fx_failures;
+static void watch(uint64_t at, int n) { fx_ranges[fx_nranges].at = at; fx_ranges[fx_nranges++].n = n; }
+static void ranges_save(uint8_t *to) {
+    size_t off = 0;
+    for (int i = 0; i < fx_nranges; i++) {
+        uint64_t at = fx_ranges[i].at;
+        if (fx_ranges[i].n < 0) {
+            int big = M8(at) & 1;
+            uint64_t len = big ? M64(at + 8) : M8(at) >> 1, data = big ? M64(at + 16) : at + 1;
+            memset(to + off, 0, 256);
+            memcpy(to + off, &len, 8);
+            memcpy(to + off + 8, (void *)data, len < 248 ? len : 248);
+            off += 256;
+        } else {
+            memcpy(to + off, (void *)at, fx_ranges[i].n);
+            off += fx_ranges[i].n;
+        }
+    }
+}
+static void ranges_restore(void) {
+    size_t off = 0;
+    for (int i = 0; i < fx_nranges; i++) {
+        if (fx_ranges[i].n < 0) {
+            memset((void *)fx_ranges[i].at, 0, 24);
+            off += 256;
+        } else {
+            memcpy((void *)fx_ranges[i].at, fx_before + off, fx_ranges[i].n);
+            off += fx_ranges[i].n;
+        }
+    }
+}
+static const uint64_t fx_rare[5] = {0x35244c, 0x30f808, 0x3d3660, 0x516cc8, 0x2d2ddc};
+static unsigned fx_seen[5];
+static void twice(CPU *c, void (*orig)(CPU *), void (*port)(CPU *), uint32_t entry, int bits) {
+    static uint64_t first_log[2048];
+    uint32_t seed = (uint32_t)rand() | 1;
+    uint64_t result[2];
+    size_t total = 0;
+    int first_n = 0;
+    for (int i = 0; i < fx_nranges; i++) total += fx_ranges[i].n < 0 ? 256 : fx_ranges[i].n;
+    ranges_save(fx_before);
+    for (int run = 0; run < 2; run++) {
+        CPU t = *c;
+        for (int i = 0; i < 8; i++) t.x[i] = rg_x[i], t.v[i].f[0] = rg_s[i];
+        ranges_restore();
+        fx.on = 1;
+        fx.seed = seed;
+        fx.n = 0;
+        fx_used = 0x200;
+        (run ? port : orig)(&t);
+        fx.on = 0;
+        result[run] = bits == 64 ? t.x[0] : bits == 32 ? (uint32_t)t.x[0] : 0;
+        ranges_save(run ? fx_second : fx_first);
+        if (!run) memcpy(first_log, fx.log, 8 * fx.n), first_n = fx.n;
+        for (int i = 0; !run && i < fx.n; i++)
+            for (int k = 0; k < 5; k++) fx_seen[k] += fx.log[i] == fx_rare[k];
+    }
+    int calls = first_n != fx.n || memcmp(first_log, fx.log, 8 * fx.n) != 0;
+    int memory = memcmp(fx_first, fx_second, total) != 0;
+    if ((calls || memory || result[0] != result[1]) && fx_failures++ < 20)
+        rt_log("porttest: MISMATCH 0x%x calls %d memory %d result %llx/%llx\n", entry, calls, memory,
+               (unsigned long long)result[0], (unsigned long long)result[1]);
+}
+#define T(addr, bits) \
+    do { \
+        extern void G_##addr##_orig(CPU *), G_##addr(CPU *); \
+        twice(c, G_##addr##_orig, G_##addr, 0x##addr, bits); \
+    } while (0)
+#define A(a0, a1, a2) (rg_x[0] = (uint64_t)(a0), rg_x[1] = (uint64_t)(a1), rg_x[2] = (uint64_t)(a2))
+static void floats8(float lo, float hi) { for (int k = 0; k < 8; k++) rg_s[k] = anyf(lo, hi); }
+
+static void test_sprite_draw(CPU *c) {
+    static uint8_t sprite[16], texture[0x100], owner[0x100], raster[0x100], copy[0x80], text[64];
+    static float rect[4];
+    static uint32_t colour[4];
+    static const int words[] = {0x7fc578, 0x7fc580, 0x7fc588, 0x7fc590, 0x7fc598, 0x7fc5a0, 0x7fc5a8};
+    static const int shaders[] = {0x7fc550, 0x7fc568, 0x7fc570};
+    static const int bytes[] = {0x7fc548, 0x7fa1b8, 0x7f9698, 0x7fc560};
+    static uint8_t keep_vb[0x40], keep_list[0x1900], keep_index[0x800], keep_string[6][24];
+    uint32_t keep_words[7];
+    uint8_t keep_bytes[4];
+    uint64_t vb = GOT_(0x7fa1e8), list = GOT_(0x7fa330), index = GOT_(0x7fba88);
+    for (int k = 0; k < 7; k++) keep_words[k] = M32(GOT_(words[k]));
+    for (int k = 0; k < 4; k++) keep_bytes[k] = M8(GOT_(bytes[k]));
+    for (int k = 0; k < 6; k++) memcpy(keep_string[k], (void *)(GOT_(shaders[k / 2]) + 0x70 + 0x18 * (k % 2)), 24);
+    memcpy(keep_vb, (void *)vb, sizeof keep_vb);
+    memcpy(keep_list, (void *)list, sizeof keep_list);
+    memcpy(keep_index, (void *)index, sizeof keep_index);
+    for (int i = 0; i < 1500; i++) {
+        for (int k = 2; k < 7; k++) MF32(GOT_(words[k])) = anyf(-3.0f, 3.0f);
+        MF32(GOT_(0x7fc590)) = anyf(-40000.0f, 40000.0f);
+        M32(GOT_(0x7fc578)) = rnd(4) == 0 ? rnd(2) : rnd(3) == 0 ? 0x178 + rnd(5) : rnd(0x170);
+        M32(GOT_(0x7fc580)) = rnd(4) == 0 ? 0x3f0 + rnd(11) : rnd(0x3d0);
+        for (int k = 0; k < 3; k++) M8(GOT_(bytes[k])) = rnd(2);
+        noise(vb, 0x40);
+        for (int k = 0; k < 4; k++) rect[k] = anyf(-40000.0f, 40000.0f);
+        for (int k = 0; k < 4; k++) colour[k] = (uint32_t)rand() << 1 | (rnd(2) ? 0xff000000u : 0);
+        floats8(-40000.0f, 40000.0f);
+        if (rnd(2)) floats8(-0.5f, 1.5f);
+        M64(sprite) = rnd(4) ? (uint64_t)texture : 0;
+        M64(texture + 0x68) = rnd(4) ? (uint64_t)owner : 0;
+        M64(owner + 0xf0) = rnd(4) ? (uint64_t)raster : 0;
+        uint64_t s = (uint64_t)sprite, r = (uint64_t)rect, col = (uint64_t)&colour[0];
+        #define C_(k) ((uint64_t)&colour[k])
+
+        fx_nranges = 0;
+        watch(vb, 0x40);
+        A(s, col, 0); T(4a38c4, 0);
+        A(s, r, col); T(4a3e18, 0);
+        A(s, r, col); T(4a3fa4, 0);
+        A(s, col, 0); T(4a45f4, 0);
+        rg_x[3] = C_(2), rg_x[4] = C_(3); A(s, C_(0), C_(1)); T(4a4998, 0);
+        A(col, 0, 0); T(4a4c18, 0);
+        A(r, col, rnd(2)); T(4a50a0, 0);
+        A(r, col, 0); T(4a5180, 0);
+        rg_x[3] = C_(2), rg_x[4] = C_(3); A(r, C_(0), C_(1)); T(4a52f4, 0);
+        rg_x[3] = C_(2), rg_x[4] = C_(3); A(r, C_(0), C_(1)); T(4a54a4, 0);
+        rg_x[3] = C_(3); A(C_(0), C_(1), C_(2)); T(4a5678, 0);
+        rg_x[3] = C_(2), rg_x[4] = C_(3); A(r, C_(0), C_(1)); T(4a58b8, 0);
+        rg_x[3] = C_(2), rg_x[4] = C_(3); A(r, C_(0), C_(1)); T(4a4250, 0);
+        watch((uint64_t)copy, 0x40);
+        rg_x[3] = C_(1), rg_x[4] = C_(2), rg_x[5] = C_(3); A(copy, r, C_(0)); T(4a3540, 0);
+        A(s, 0, 0); T(4a3c20, 0);
+        A(s, 0, 0); T(4a2814, 0);
+        T(4a28b0, 0);
+
+        /* the vertex list */
+        fx_nranges = 0;
+        watch(list, 0x1900);
+        watch(index, 0x800);
+        watch(GOT_(0x7fc578), 4);
+        watch(GOT_(0x7fc580), 4);
+        watch((uint64_t)fx_arena + 0x200, 0x3000);
+        A(r, col, 0); T(4a3294, 0);
+        T(4a3720, 0);
+        A(0, 0, 0); T(4a37d4, 0);
+
+        /* textures */
+        for (int k = 0; k < 8; k++) text[k] = rnd(3) ? 'a' + rnd(26) : 'A' + rnd(26);
+        text[rnd(9)] = 0, text[9] = 0;
+        memcpy(text + 16, "dict", 5);
+        fx_nranges = 0;
+        noise((uint64_t)fx_arena + 0x100, 0x80);
+        watch(s, 8);
+        watch((uint64_t)fx_arena + 0x100, 0x80);
+        watch((uint64_t)raster, 0x40);
+        uint64_t name = rnd(4) ? (uint64_t)text : 0;
+        /* each call starts from a real texture or none */
+        uint64_t held = rnd(4) ? (uint64_t)texture : 0;
+        M64(s) = held; A(s, 0, 0); T(4a281c, 0);
+        M64(s) = held; A(s, 0, 0); T(4a2868, 0);
+        M64(s) = held; A(s, name, 0); T(4a28b4, 0);
+        M64(s) = held; A(s, rnd(4) ? text + 16 : 0, name); T(4a2918, 0);
+        M64(s) = held; A(s, name, 0); T(4a2950, 0);
+        M64(s) = held; rg_x[3] = (uint64_t)(text + 16); A(s, text + 16, name); T(4a2df0, 0);
+
+        /* per frame set-up */
+        fx_nranges = 0;
+        M8(GOT_(0x7fc560)) = rnd(2);
+        for (int k = 0; k < 6; k++) memset((void *)(GOT_(shaders[k / 2]) + 0x70 + 0x18 * (k % 2)), 0, 24), watch(GOT_(shaders[k / 2]) + 0x70 + 0x18 * (k % 2), -1);
+        for (int k = 0; k < 7; k++) watch(GOT_(words[k]), 4);
+        watch(GOT_(0x7fc560), 1);
+        A(0, 0, 0); T(4a2ea0, 0);
+        #undef C_
+    }
+    for (int k = 0; k < 7; k++) M32(GOT_(words[k])) = keep_words[k];
+    for (int k = 0; k < 4; k++) M8(GOT_(bytes[k])) = keep_bytes[k];
+    for (int k = 0; k < 6; k++) memcpy((void *)(GOT_(shaders[k / 2]) + 0x70 + 0x18 * (k % 2)), keep_string[k], 24);
+    memcpy((void *)vb, keep_vb, sizeof keep_vb);
+    memcpy((void *)list, keep_list, sizeof keep_list);
+    memcpy((void *)index, keep_index, sizeof keep_index);
+}
+
+static void test_phone_update(CPU *c) {
+    static uint8_t big[0x14a8 + 0x200], objects[8 * 0x200], matrices[8 * 0x40], ped[0x800], vehicle[0x200], assoc[0x80], other[0x800], keep_glob[0x40];
+    uint64_t p = (uint64_t)big + 0x100, camera = GOT_(0x7f9190), time = GOT_(0x7f9208), bell = GOT_(0x7f9e68), frame = GOT_(0x7f96c0);
+    CPU probe = *c;
+    probe.x[0] = 0;
+    rt_call(&probe, G_BASE + 0x343870);
+    uint64_t pad = probe.x[0];
+    uint16_t keep_pad = M16(pad + 0xa2);
+    uint32_t keep_time = M32(time), keep_bell = M32(bell), keep_frame = M32(frame), keep_cx = M32(camera + 0x30), keep_cy = M32(camera + 0x34);
+    memcpy(keep_glob, (void *)(G_BASE + 0x890610), 0x30);
+    fx_ped = (uint64_t)ped, fx_assoc = (uint64_t)assoc;
+    for (int i = 0; i < 6000; i++) {
+        noise((uint64_t)big, sizeof big);
+        float px = frnd(-50.0f, 50.0f), py = frnd(-50.0f, 50.0f);
+        memset(ped, 0, sizeof ped), memset(vehicle, 0, sizeof vehicle), memset(other, 0, sizeof other);
+        MF32((uint64_t)ped + 0x40) = px, MF32((uint64_t)ped + 0x44) = py, MF32((uint64_t)ped + 0x48) = frnd(-8.0f, 8.0f);
+        MF32((uint64_t)vehicle + 0x40) = px, MF32((uint64_t)vehicle + 0x44) = py;
+        M64((uint64_t)ped + 0x70) = 0x1234;
+        MF32((uint64_t)ped + 0x5a0) = rnd(5) ? 100.0f : 0.0f;
+        M32((uint64_t)ped + 0x3dc) = rnd(2) ? 1 : rnd(2) ? 0xb : 0x13;
+        M64((uint64_t)ped + 0x448) = rnd(3) ? 0 : (uint64_t)other;
+        fx_vehicle = rnd(4) ? 0 : (uint64_t)vehicle;
+        MF32((uint64_t)assoc + 0x18) = pick(0.0f, 1.0f);
+        uint32_t count = rnd(7), now = rnd(200000);
+        M32(p) = count, M32(p + 4) = count;
+        M32(time) = now, M32(bell) = rnd(200000), M32(frame) = rnd(64);
+        MF32(camera + 0x30) = px + frnd(-120.0f, 120.0f), MF32(camera + 0x34) = py + frnd(-120.0f, 120.0f);
+        noise((uint64_t)objects, sizeof objects);
+        for (int k = 0; k < 7; k++) {
+            uint64_t ph = p + 8 + 0x58 * k, o = (uint64_t)objects + 0x200 * k;
+            float spread = rnd(2) ? 1.2f : 150.0f;
+            MF32(ph) = px + frnd(-spread, spread), MF32(ph + 4) = py + frnd(-spread, spread);
+            M32(ph + 0x40) = rnd(2) ? now - 0xea60 - rnd(3) + 1 : rnd(200000);
+            M64(ph + 0x48) = o;
+            M32(ph + 0x50) = rnd(11);
+            M8(ph + 0x54) = rnd(4) != 0;
+            for (int j = 0x20; j < 0x28; j += 4) MF32(o + j) = frnd(-1.0f, 1.0f);
+            MF32(o + 0x40) = MF32(ph), MF32(o + 0x44) = MF32(ph + 4);
+            if (rnd(2)) MF32(o + 0x40) = px + frnd(-2.0f, 2.0f), MF32(o + 0x44) = py + frnd(-2.0f, 2.0f);
+            M64(o + 0x50) = rnd(3) ? (uint64_t)matrices + 0x40 * k : 0;
+        }
+        M32(G_BASE + 0x890610) = rnd(200000);
+        M8(G_BASE + 0x890614) = rnd(2);
+        M8(G_BASE + 0x890620) = rnd(3) == 0;
+        fx_nranges = 0;
+        watch((uint64_t)big, sizeof big);
+        watch((uint64_t)ped, sizeof ped);
+        watch((uint64_t)objects, sizeof objects);
+        watch((uint64_t)matrices, sizeof matrices);
+        watch((uint64_t)assoc, sizeof assoc);
+        watch((uint64_t)other, sizeof other);
+        watch(G_BASE + 0x890610, 0x30);
+        watch(pad + 0xa2, 2);
+        A(p, 0, 0); T(3d3b5c, 0);
+
+        /* grabbing a phone: sometimes none is near enough, which writes in front of the list */
+        fx_nranges = 0;
+        watch((uint64_t)big, sizeof big);
+        uint32_t n = rnd(12);
+        M32(p) = n, M32(p + 4) = rnd(n + 2);
+        rg_s[0] = px, rg_s[1] = py;
+        A(p, 0, 0); T(3d4288, 32);
+        A(p, 0, 0); T(3d39ac, 0);
+        T(3d3ac0, 0);
+    }
+    M16(pad + 0xa2) = keep_pad;
+    M32(time) = keep_time, M32(bell) = keep_bell, M32(frame) = keep_frame;
+    M32(camera + 0x30) = keep_cx, M32(camera + 0x34) = keep_cy;
+    memcpy((void *)(G_BASE + 0x890610), keep_glob, 0x30);
+}
+
+static void zone_box(uint64_t z) {
+    for (int j = 0; j < 3; j++) {
+        float lo = (float)((int)rnd(9) - 6), size = (float)rnd(9);
+        MF32(z + 8 + 4 * j) = lo, MF32(z + 0x14 + 4 * j) = lo + size;
+    }
+}
+static void test_zone_tree(CPU *c) {
+    static const char *labels[] = {"AB", "ABC", "X", "PORT", "LONGEST"};
+    static uint8_t tz[0x80], nav[72 * 0x48], info[32 * 0x48], data[64 * 0x44], map[32 * 0x48], out[0x80], point[16], label[32], player[2][0x300], writer[16];
+    uint64_t t = (uint64_t)tz, global = GOT_(0x7f9310), players = GOT_(0x7f9120) + M8(GOT_(0x7f9118)) * 0x1a0;
+    uint64_t current = GOT_(0x7f9a10), hour = GOT_(0x7f9770), text = GOT_(0x7f97d0);
+    uint64_t keep_global = M64(global), keep_player = M64(players), keep_vehicle = M64(players + 8);
+    uint32_t keep_current = M32(current);
+    uint8_t keep_hour = M8(hour);
+    uint16_t keep_text = M16(text);
+    for (int i = 0; i < 2000; i++) {
+        uint32_t n = 1 + rnd(24), nm = rnd(20), ni = rnd(20);
+        noise(t, sizeof tz), noise((uint64_t)data, sizeof data);
+        memset(nav, 0, sizeof nav), memset(info, 0, sizeof info), memset(map, 0, sizeof map);
+        M64(t + 8) = (uint64_t)nav, M64(t + 0x10) = (uint64_t)info, M64(t + 0x18) = (uint64_t)data, M64(t + 0x28) = (uint64_t)map;
+        M16(t + 4) = rnd(8), M16(t + 0x20) = n, M16(t + 0x22) = ni, M16(t + 0x24) = rnd(20), M16(t + 0x78) = nm, M16(t + 0x7a) = 0;
+        for (int k = 0; k < 32; k++) {
+            uint64_t z[3] = {(uint64_t)nav + 0x48 * k, (uint64_t)info + 0x48 * k, (uint64_t)map + 0x48 * k};
+            for (int a = 0; a < 3; a++) {
+                strcpy((char *)z[a], labels[rnd(5)]);
+                zone_box(z[a]);
+                M32(z[a] + 0x20) = rnd(3);
+                M32(z[a] + 0x24) = rnd(6);
+                M16(z[a] + 0x28) = rnd(64), M16(z[a] + 0x2a) = rnd(64);
+            }
+        }
+        for (int j = 0; j < 3; j++) MF32((uint64_t)nav + 8 + 4 * j) = -100.0f, MF32((uint64_t)nav + 0x14 + 4 * j) = 100.0f;
+        for (int j = 0; j < 3; j++) MF32((uint64_t)point + 4 * j) = rnd(8) ? (float)((int)rnd(9) - 4) : anyf(-200.0f, 200.0f);
+        M32(current) = rnd(6);
+        M8(hour) = rnd(24);
+        for (int k = 0; k < 10; k++) label[k] = rnd(2) ? 'a' + rnd(26) : "A1_ {@"[rnd(6)];
+        label[rnd(10)] = 0, label[10] = 0;
+        strcpy((char *)label + 16, labels[rnd(5)]);
+        uint64_t zone = (uint64_t)nav + 0x48 * rnd(n), outer = (uint64_t)nav + 0x48 * rnd(n), pt = (uint64_t)point;
+
+        /* the tree: the original inserts the first zones, then each way of inserting is compared */
+        uint32_t built = 1 + rnd(n);
+        fx_nranges = 0;
+        watch((uint64_t)nav, sizeof nav);
+        watch(t, sizeof tz);
+        A(t, 0, 0); T(37fd2c, 0);
+        for (uint32_t k = 1; k < n; k++) M64((uint64_t)nav + 0x48 * k + 0x30) = 0, M64((uint64_t)nav + 0x48 * k + 0x38) = 0, M64((uint64_t)nav + 0x48 * k + 0x40) = 0;
+        M64((uint64_t)nav + 0x30) = 0;
+        for (uint32_t k = 1; k < built; k++) {
+            extern void G_37fe8c_orig(CPU *);
+            CPU keep = *c;
+            c->x[0] = t, c->x[1] = (uint64_t)nav + 0x48 * k;
+            G_37fe8c_orig(c);
+            *c = keep;
+        }
+        if (built < n) {
+            A(t, (uint64_t)nav + 0x48 * built, nav); T(37ff90, 32);
+            A(t, (uint64_t)nav + 0x48 * built, 0); T(37fe8c, 32);
+        }
+        A(t, zone, outer); T(37fafc, 32);
+        A(t, 0, 0); T(37f9ec, 0);
+
+        /* searches */
+        fx_nranges = 0;
+        watch(t, sizeof tz);
+        uint32_t type = rnd(5);
+        A(t, label + 16, type); T(380100, 64);
+        A(t, label + 16, type); T(380268, 32);
+        M16(t + 4) = rnd(12);
+        A(t, label + 16, type); T(3803ac, 32);
+        A(t, rnd(20), 0); T(38022c, 64);
+        A(t, rnd(20), 0); T(380240, 64);
+        A(t, rnd(20), 0); T(380254, 64);
+        A(t, pt, 0); T(3804fc, 64);
+        A(t, pt, rnd(2)); T(380774, 64);
+        A(t, pt, 0); T(37f37c, 32);
+        fx_nranges = 0;
+        noise((uint64_t)out, sizeof out);
+        watch((uint64_t)out, sizeof out);
+        A(t, pt, out); T(380a60, 0);
+        A(t, pt, 0); T(381194, 32);
+
+        /* the player's level */
+        noise((uint64_t)player[0], 0x10);
+        M64(players) = rnd(4) ? (uint64_t)player[0] : 0;
+        M64(players + 8) = rnd(2) ? (uint64_t)player[1] : 0;
+        M8((uint64_t)player[1] + 0x2cd) = rnd(16);
+        for (int j = 0; j < 4; j++) MF32((uint64_t)player[1] + 0x40 + 4 * j) = (float)((int)rnd(9) - 4);
+        fx_nranges = 0;
+        watch(t, sizeof tz);
+        A(t, 0, 0); T(37f2d4, 0);
+
+        /* saving */
+        A(t, writer, 0); T(381340, 0);
+
+        /* creating a zone */
+        for (int k = 0; k < 6; k++) rg_s[k] = anyf(-9.0f, 9.0f);
+        fx_nranges = 0;
+        watch((uint64_t)label, 16);
+        watch(t, sizeof tz);
+        watch((uint64_t)nav, sizeof nav), watch((uint64_t)info, sizeof info), watch((uint64_t)map, sizeof map);
+        rg_x[3] = rnd(6);
+        A(t, label, rnd(5)); T(37f510, 0);
+
+        /* a fresh set-up over garbage */
+        M64(global) = t;
+        fx_nranges = 0;
+        noise(t, sizeof tz);
+        noise((uint64_t)fx_arena + 0x200, 0xc000);
+        watch(t, sizeof tz);
+        watch((uint64_t)fx_arena + 0x200, 0xc000);
+        A(t, 0, 0); T(37ecb8, 0);
+
+        fx_nranges = 0;
+        watch(text, 2);
+        T(32ecdc, 0);
+        T(32ecec, 0);
+        T(32ecf0, 0);
+    }
+    M64(global) = keep_global, M64(players) = keep_player, M64(players + 8) = keep_vehicle;
+    M32(current) = keep_current;
+    M8(hour) = keep_hour;
+    M16(text) = keep_text;
+    rt_log("porttest: coverage answer %u ring %u pickup %u indexed %u patch %u\n", fx_seen[0], fx_seen[1], fx_seen[2], fx_seen[3], fx_seen[4]);
+    rt_log("porttest: callee ports of the four classes done, %d mismatches\n", fx_failures);
+}
+#undef A
+#undef T
+
 void port_test(CPU *c) {
     static int done, waited;
     if (done) return;
@@ -663,6 +1271,12 @@ void port_test(CPU *c) {
     test_padraw(c);
     test_audio_garage(c);
     test_stats_radar(c);
+    test_debug_zones(c);
+    test_phone(c);
+    test_sprite(c);
+    test_sprite_draw(c);
+    test_phone_update(c);
+    test_zone_tree(c);
     for (int i = 0; i < 4000; i++) {
         memset(nodes, 0, sizeof nodes);
         fill_assoc(assoc, hier);

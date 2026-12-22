@@ -444,3 +444,14 @@ original in the NaN's sign bit.
 changing blips, radar/world transforms, the blip part of a save). Shadow and random test (4,000 rounds) on an Intel Mac:
 11,051,810 verified calls in the whole run, 0 mismatches (22 Dec 2026). `FindCriminalRatingNumber` reads counters that the
 test sets to small values; the radar transforms are tested with finite inputs.
+
+### CDebug, CTheZones, CPhoneInfo and CSprite2d (`debug.rs`, `zones.rs`, `zonetree.rs`, `phone.rs`, `phoneupdate.rs`, `sprite.rs`, `spritedraw.rs`)
+
+All 104 functions of these classes are Rust (two `CSprite2d::Draw` variants are the HUD ports in `hud.rs`): 48 leaf
+functions first, then the 54 that call other functions or were left over.
+
+Leaf functions use `change!` (`change.rs`), which compares with the original under `LCS_RS_VERIFY=1`. Functions that
+call the renderer, audio, pads or allocators use `effect!` (`effect.rs`) and have no shadow run; `porttest.c` runs each
+against the original on the same memory with those callees replaced by recorders, and compares the calls, the memory and
+the result. Intel Mac, 22 Dec 2026: 0 mismatches, 13,497,606 verified calls in the whole run. Not checked: Linux and
+Windows builds, and what the screen shows while playing.

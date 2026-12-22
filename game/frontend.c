@@ -1128,3 +1128,120 @@ static void end_pause_map(CPU *c) {
     map_active = 0;
     *c = keep;
 }
+
+/* ---- button icons in help texts ---------------------------------------------------------------------------------
+ * A "::BTNY::" in a message is not a glyph: CFont asks Touchscreen::GetSpriteForString for the picture and queues it,
+ * and Touchscreen::RenderSprites draws the queue (in gameplay that happens inside Touchscreen::Render, which the PC
+ * build skips: tweaks.c calls it on its own). With the keyboard or mouse in use, a controller button becomes a key cap
+ * with the bound key; with a gamepad the game's own picture stays. */
+int host_mouse_bind(int i);
+static struct { uint64_t sprite; char name[24]; } icon_names[64];
+static int icon_count;
+extern void G_54bf48_orig(CPU *c);
+void G_54bf48(CPU *c) {
+    uint64_t text_at = c->x[1];
+    G_54bf48_orig(c);
+    uint64_t found = c->x[0];
+    if (!found) return;
+    int i = 0;
+    while (i < icon_count && icon_names[i].sprite != found) i++;
+    if (i == icon_count) { if (icon_count == 64) return; icon_count++; }
+    icon_names[i].sprite = found;
+    int n = 0;
+    for (; n < 23; n++) {
+        uint16_t ch = M16(text_at + 2 * n);
+        if (!ch || ch == ':') break;
+        icon_names[i].name[n] = (char)ch;
+    }
+    icon_names[i].name[n] = 0;
+}
+/* the key that does what a controller button does in the messages; in_car picks the vehicle bindings */
+static int key_for_button(const char *token, int in_car, char *o, size_t n) {
+    if (strncmp(token, "BTN", 3)) return 0;
+    char b[24];
+    snprintf(b, sizeof b, "%s", token + 3);
+    size_t len = strlen(b);
+    if (len > 5 && !strcmp(b + len - 5, "LARGE")) b[len - 5] = 0;
+    if (!strcmp(b, "LEFTSTICK")) { snprintf(o, n, "%s", "WASD"); return 1; }
+    if (!strcmp(b, "RIGHTSTICK")) { snprintf(o, n, "%s", "MOUSE"); return 1; }
+    /* main.c button ids and actions */
+    static const struct { const char *name; int button, foot, car; } map[] = {
+        {"A", 0, 4, 0},  {"B", 1, 6, -1}, {"X", 2, 5, 1},   {"Y", 3, 3, 3},    {"L1", 6, -1, -1},
+        {"R1", 7, -1, 2}, {"DUP", 8, -1, -1}, {"DDOWN", 9, -1, -1}, {"DLEFT", 10, 8, -1}, {"DRIGHT", 11, 7, -1},
+        {"L2", -1, -1, 16}, {"R2", -1, -1, 17}, {"L3", 12, -1, 15}, {"R3", 13, -1, 10},
+    };
+    for (unsigned i = 0; i < sizeof map / sizeof map[0]; i++) {
+        if (strcmp(b, map[i].name)) continue;
+        int action = in_car ? map[i].car : map[i].foot;
+        int key = action >= 0 ? host_act_get(in_car, action, 0) : 0;
+        if (!key && map[i].button >= 0) { /* a mouse button bound to the pad button, else its key */
+            for (int m = 0; m < 3 && !key; m++) if (host_mouse_bind(m) == map[i].button) key = 1000 + (m == 0 ? 1 : m == 1 ? 3 : 2);
+            if (!key) key = host_bind_get(map[i].button, 0);
+        }
+        if (!key) return 0;
+        host_act_key_name(key, o, n);
+        static const char *short_names[][2] = {{"Mouse1", "LMB"}, {"Mouse2", "MMB"}, {"Mouse3", "RMB"}, {"Left Shift", "SHIFT"},
+            {"Right Shift", "SHIFT"}, {"Left Ctrl", "CTRL"}, {"Right Ctrl", "CTRL"}, {"Return", "ENTER"}, {"Backspace", "BKSP"}};
+        for (unsigned k = 0; k < sizeof short_names / sizeof short_names[0]; k++)
+            if (!strcmp(o, short_names[k][0])) { snprintf(o, n, "%s", short_names[k][1]); break; }
+        for (char *q = o; *q; q++) if (*q >= 'a' && *q <= 'z') *q = (char)(*q - 32);
+        return o[0] != 0;
+    }
+    return 0;
+}
+extern void G_543954_orig(CPU *c);
+void G_543954(CPU *c) {
+    uint64_t touch_screen = c->x[0];
+    CPU entry = *c;
+    struct { float x, y, w, h, alpha; char label[24]; } cap[5];
+    int caps_count = 0, in_car = -1;
+    for (int slot = 0; slot < 5 && !plat.pad_input; slot++) {
+        uint64_t queued = M64(touch_screen + 0x528 + 8 * slot);
+        if (!queued) continue;
+        int i = 0;
+        while (i < icon_count && icon_names[i].sprite != queued) i++;
+        if (i == icon_count) continue;
+        if (in_car < 0) in_car = rt_invoke(c, G + 0x354114, 0) != 0; /* FindPlayerVehicle */
+        /* in the menus Enter and Esc confirm and go back, whatever the pad buttons are bound to */
+        const char *token = icon_names[i].name;
+        if (plat.in_ui && (!strcmp(token, "BTNA") || !strcmp(token, "BTNALARGE"))) snprintf(cap[caps_count].label, sizeof cap[0].label, "ENTER");
+        else if (plat.in_ui && (!strcmp(token, "BTNB") || !strcmp(token, "BTNBLARGE"))) snprintf(cap[caps_count].label, sizeof cap[0].label, "ESC");
+        else if (!key_for_button(token, in_car, cap[caps_count].label, sizeof cap[0].label)) continue;
+        uint64_t r = touch_screen + 0x4d4 + 16 * slot; /* a CRect built from x, y, width, height */
+        cap[caps_count].x = MF32(r);
+        cap[caps_count].y = MF32(r + 0xc);
+        cap[caps_count].w = MF32(r + 8);
+        cap[caps_count].h = MF32(r + 4);
+        float a = MF32(touch_screen + 0x550 + 4 * slot);
+        cap[caps_count].alpha = a < 0 ? 0 : a > 1 ? 1 : a;
+        caps_count++;
+        M64(touch_screen + 0x528 + 8 * slot) = 0;
+    }
+    *c = entry;
+    G_543954_orig(c); /* the pictures that are left */
+    if (!caps_count) return;
+    CPU keep = *c;
+    /* this can run in the middle of a page: the font settings of the text around the icons have to survive */
+    uint8_t font[112];
+    memcpy(font, (const void *)(G + 0x8bd1c4), sizeof font); /* CFont::Details */
+    call(c, 0x5339ec); /* frontend render states */
+    rt_invoke(c, G + 0x47563c, 1, 3ull);
+    call(c, 0x4755dc); call(c, 0x475628); call(c, 0x475598); call(c, 0x475584); call(c, 0x4786a8); call(c, 0x47867c);
+    c->v[0].f[0] = 640; call(c, 0x4755a8);
+    for (int i = 0; i < caps_count; i++) {
+        unsigned a = (unsigned)(cap[i].alpha * 255.0f) << 24;
+        int letters = (int)strlen(cap[i].label);
+        float h = cap[i].h * 0.92f, w = cap[i].w * (letters <= 1 ? 0.92f : letters <= 3 ? 1.2f : 1.4f);
+        float x = cap[i].x + (cap[i].w - w) * 0.5f, y = cap[i].y + (cap[i].h - h) * 0.5f;
+        float scale = h / 30.0f, fit = (w - 3.0f) / (21.0f * (letters ? letters : 1));
+        if (fit < scale) scale = fit;
+        rect(c, x, y, w, h, a | 0x707070);                 /* rim */
+        rect(c, x + 1, y + 1, w - 2, h - 3, a | 0xececec); /* key top */
+        drop_color(c, 0);
+        float text_width = 20.0f * scale * letters;
+        text(c, cap[i].label, x + (w - text_width) * 0.5f, y + h * 0.5f - 10.0f * scale, scale, a | 0x202020);
+        call(c, 0x476f1c); /* flush while the label is still on the stack */
+    }
+    memcpy((void *)(G + 0x8bd1c4), font, sizeof font);
+    *c = keep;
+}

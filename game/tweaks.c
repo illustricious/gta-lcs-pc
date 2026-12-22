@@ -653,5 +653,11 @@ void tweaks_apply(CPU *c) {
  * touch_controls=1. Touch input itself (Touchscreen::Update) still runs. */
 extern void G_543b7c_orig(CPU *c);
 void G_543b7c(CPU *c) {
-    if (tweaks_touch_controls()) G_543b7c_orig(c);
+    if (tweaks_touch_controls()) { G_543b7c_orig(c); return; }
+    /* the other thing Render does: draw the button icons that help texts queued (frontend.c) */
+    CPU keep = *c;
+    uint64_t touch_screen = c->x[0];
+    rt_invoke(c, G_BASE + 0x476f1c, 0); /* CFont::DrawFonts */
+    rt_invoke(c, G_BASE + 0x543954, 1, touch_screen);
+    *c = keep;
 }
