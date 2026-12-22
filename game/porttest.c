@@ -272,6 +272,48 @@ static uint16_t half_of(float f) {
     return (uint16_t)(sign | ((e - 112) << 10) | ((w & 0x7fffff) >> 13));
 }
 
+/* Small pure ports (engine/src/small.rs): CStats conversions, CClock distances, CRange2D, door and sphere tests. */
+static float special(void) {
+    static const uint32_t bits[] = {0x7fc00000, 0xffc00000, 0x7f800000, 0xff800000, 0x80000000, 0, 0x3f000000, 0xbf000000};
+    uint32_t b = bits[rnd(8)];
+    float f;
+    memcpy(&f, &b, 4);
+    return f;
+}
+static float anyf(float lo, float hi) { return rnd(10) == 0 ? special() : pick(lo, hi); }
+
+static void test_small(CPU *c) {
+    static uint8_t range[16], door[16], sa[16], sb[16];
+    uint64_t hp = M64(G_BASE + 0x7f9770), mp = M64(G_BASE + 0x7f9788);
+    uint8_t keep_h = M8(hp), keep_m = M8(mp);
+    static const int edges[] = {0, 1, 58, 59, 60, 61, 118, 119, 120, 121, 179, 180, 3599, 3600, -1, -60, 0x7fffffff, (int)0x80000000};
+    for (int i = 0; i < 20000; i++) {
+        int n = rnd(4) == 0 ? edges[rnd(sizeof edges / sizeof *edges)] : (int)rnd(8000) - (rnd(8) == 0 ? 4000 : 0);
+        call(c, 0x368d28, (uint32_t)n, 0, 0, 0);
+        call(c, 0x368d64, (uint32_t)n, 0, 0, 0);
+        M8(hp) = (uint8_t)(rnd(8) == 0 ? rnd(256) : rnd(24));
+        M8(mp) = (uint8_t)(rnd(8) == 0 ? rnd(256) : rnd(60));
+        uint64_t h = rnd(8) == 0 ? rnd(256) : rnd(24), m = rnd(8) == 0 ? rnd(256) : rnd(60);
+        if (rnd(4) == 0) h |= (uint64_t)rnd(1000) << 8; /* the upper bits are ignored (uxtb) */
+        call(c, 0x32e9ac, h, m, 0, 0);
+        call(c, 0x32e9ec, h, m, 0, 0);
+        for (int k = 0; k < 4; k++) MF32((uint64_t)range + 4 * k) = anyf(-10.0f, 10.0f);
+        call(c, 0x35d8c4, (uint64_t)range, 0, anyf(-12.0f, 12.0f), anyf(-12.0f, 12.0f));
+        for (int k = 0; k < 4; k++) MF32((uint64_t)door + 4 * k) = anyf(-2.0f, 2.0f);
+        call(c, 0x4eb270, (uint64_t)door, 0, 0, 0);
+        call(c, 0x4eb310, (uint64_t)door, 0, 0, 0);
+        call(c, 0x4eb40c, (uint64_t)door, 0, 0, 0);
+        for (int k = 0; k < 4; k++) {
+            MF32((uint64_t)sa + 4 * k) = anyf(-20.0f, 20.0f);
+            MF32((uint64_t)sb + 4 * k) = rnd(4) == 0 ? MF32((uint64_t)sa + 4 * k) : anyf(-20.0f, 20.0f);
+        }
+        call(c, 0x3aaf88, (uint64_t)sa, (uint64_t)sb, 0, 0);
+    }
+    M8(hp) = keep_h;
+    M8(mp) = keep_m;
+    rt_log("porttest: 20000 rounds of the small ports done\n");
+}
+
 void port_test(CPU *c) {
     static int done, waited;
     if (done) return;
@@ -281,6 +323,7 @@ void port_test(CPU *c) {
     const char *e = getenv("LCS_PORT_TEST");
     if (!e || *e != '1') return;
     srand(1);
+    test_small(c);
     for (int i = 0; i < 4000; i++) {
         memset(nodes, 0, sizeof nodes);
         fill_assoc(assoc, hier);

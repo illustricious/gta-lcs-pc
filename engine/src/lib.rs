@@ -53,6 +53,7 @@ mod physics2; // CPhysical::ProcessControl, CheckCollision, AddCollisionRecord
 mod worldadd; // entity lists: CWorld::Add/Remove, moving list, CPhysical::Remove
 mod worldq; // pool handles, sector list scans, uses change_at!
 mod animmgr; // small CAnimManager / CAnimBlendAssociation functions, uses change_at!
+mod small; // CStats/CClock conversions, CRange2D, door and sphere tests
 pub mod verify;
 mod wheel;
 

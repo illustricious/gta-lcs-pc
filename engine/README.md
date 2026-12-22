@@ -413,3 +413,13 @@ Build it with `--remap-path-prefix` for the repository folder and your home fold
 - Not ported: `ApplyGravity` (function-local statics with guards and a ground probe), `ProcessCollision`, the sector-list collision
   functions, `ApplyCollision*` and `ApplySpring*`.
 
+
+## Small pure functions (22 Dec 2026, `small.rs`)
+
+Eleven leaf functions with no calls: `CStats::ConvertToMins/ConvertToSecs`, `CClock::GetGameClockMinutesUntil/From` (read the clock bytes
+through GOT 0x770 / 0x788), `CRange2D::IsInRange`, the three `IsFullyOpen` of `CDoor`, `CTrainDoor` and `CFerryDoor` (identical code), and
+`CCollision::TestSphereSphere` (fused multiply-add in the original order). Comparisons follow the ARM64 flags, so NaN fails every test as in the
+original (`b.le`/`b.pl` skip on unordered, `cset mi/ls` give 0).
+`game/porttest.c` `test_small` runs 20,000 rounds with edge values (59/60/119/120 seconds, negative and `INT_MIN`, NaN and infinities, clock bytes above 23/59,
+upper bits in the hour argument). Mutations (min 58 instead of 59, `-0.4` instead of `-0.5`, `>=` instead of `>`, `<=` for the range, a plain multiply-add)
+gave 3,495 shadow mismatches in 25 s; the unmodified port gives 0 over 15.5M verified calls. Built on Linux (Ubuntu 24.04), lift 190 s plus 6 files compiled.
