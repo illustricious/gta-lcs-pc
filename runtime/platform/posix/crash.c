@@ -41,3 +41,7 @@ __attribute__((constructor)) static void deep_stack(void) {
         setrlimit(RLIMIT_STACK, &r);
     }
 }
+
+/* The Rust engine is a no_std staticlib with panic=abort; its compiler_builtins unwind tables still reference the
+   personality routine on ELF. Nothing ever unwinds, so a stub satisfies the linker. */
+void rust_eh_personality(void) {}
