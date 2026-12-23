@@ -83,6 +83,7 @@ hooks = [
     0x46f818,  # CDraw::SetFOV: FOV scale (engine/src/camera.rs)
     0x48488c,  # CHud::DrawAfterFade: the trainer menu is drawn after it (rt/trainer.c)
     0x39d28c, 0x39bfd0, 0x39ef48,  # cWorldStream swap / RemoveOldSectorModels / Render: sector cross-fade (rt/world_fade.c)
+    0x39bdfc,  # cWorldStream::CancelStreaming: the game deadlocks on its own mutex (rt/worldstream_fix.c)
     0x4ec4d4,  # cHandlingDataMgr::ConvertDataToGameUnits (engine/src/handling.rs)
     0x4f65fc, 0x4f6aa4, 0x4f66fc,  # cTransmission (engine/src/transmission.rs)
     # CAnimBlendAssociation / CAnimBlendNode playback (engine/src/animation.rs)
