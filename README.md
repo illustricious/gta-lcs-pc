@@ -1,6 +1,6 @@
 # GTA: Liberty City Stories PC (static recompilation + Rust rewrite)
 
-A native x86_64 port of **GTA: Liberty City Stories for Android (2.4.379)** for Windows, Linux and Intel Macs. It starts as a static recompilation and is being rewritten in Rust, one function at a time:
+A native x86_64 port of **GTA: Liberty City Stories for Android (2.4.379)** for **Windows, Linux and macOS** (Intel). It starts as a static recompilation and is being rewritten in Rust, one function at a time:
 
 - The game's own ARM64 libraries (`libGame.so`, `libopenal.so`, `libVendor_mpg123.so`) are translated to C and compiled for x64. There is no emulator or interpreter.
 - Functions are then replaced by Rust in `engine/`. Whatever is not rewritten yet still runs as the original code.
@@ -8,22 +8,26 @@ A native x86_64 port of **GTA: Liberty City Stories for Android (2.4.379)** for 
 
 **This repository contains no game code and no game data.** You need your own copy of the Android game. The installer copies the data from your copy and recompiles its code on your computer.
 
-## Platforms
+## Download
 
-| Platform | How to install | State |
+All installers are on the [v0.4.0 release](https://github.com/illustricious/gta-lcs-pc/releases/tag/v0.4.0).
+
+| Platform | Installer | State of v0.4.0 |
 | --- | --- | --- |
-| Windows 10/11 x64 | `LCS-PC-Setup.exe` from [Releases](../../releases), see [Install](#install-windows) | The releases are played; `main` has not been rebuilt on Windows since the latest ports |
-| Linux x86_64 | [packaging/linux](packaging/linux/README.md) | Tested on Ubuntu 24.04; not rebuilt since the latest ports |
-| macOS (Intel, AVX2) | [packaging/macos](packaging/macos/README.md) | Own Metal renderer written in Rust ([metal/](metal/)); where current development happens |
+| Windows 10/11 x64 | [LCS-PC-Setup.exe](https://github.com/illustricious/gta-lcs-pc/releases/download/v0.4.0/LCS-PC-Setup.exe), see [Install on Windows](#install-windows) | Built and tested with scripted play |
+| macOS 12+ (Intel, AVX2) | [GTA-LCS-0.4.0-macOS-Intel.dmg](https://github.com/illustricious/gta-lcs-pc/releases/download/v0.4.0/GTA-LCS-0.4.0-macOS-Intel.dmg), see [Install on macOS](#install-macos) | Own Metal renderer written in Rust ([metal/](metal/)); where current development happens |
+| Linux x86_64 | [lcs-linux-install.sh](https://github.com/illustricious/gta-lcs-pc/releases/download/v0.4.0/lcs-linux-install.sh), see [Install on Linux](#install-linux) | Script tested on Ubuntu 24.04 with an earlier version; v0.4.0 has not been built on Linux yet |
+
+Apple Silicon Macs are not supported.
 
 ## Releases
 
 | Release | What it is |
 | --- | --- |
-| **v0.1.0** (stable) | The pure static recompilation: every game function is the original code translated to C. It runs smoothly; take it if you want the plain original code. |
-| **v0.4.0** (experimental, macOS Intel first) | Metal renderer on macOS, modern HUD style with waypoint, performance overlay, 1,041 game functions in Rust. |
-| **v0.3.0** (experimental, default Windows download) | v0.2.x plus detailed buildings farther away (optional), loose-file mods, a single merged APK install and more Rust ports. |
-| **v0.2.x** (experimental) | The same port with the first engine functions in Rust, the two-pane menu, per-action key bindings, a field-of-view setting and draw distance for building meshes. |
+| **v0.4.0** (experimental, latest) | Windows, macOS and Linux installers, Metal renderer on macOS, modern HUD style with waypoint, performance overlay, 1,044 game functions in Rust. |
+| **v0.1.0** (stable, Windows) | The pure static recompilation: every game function is the original code translated to C. It runs smoothly; take it if you want the plain original code. |
+| **v0.3.0** (experimental, Windows) | v0.2.x plus detailed buildings farther away (optional), loose-file mods, a single merged APK install and more Rust ports. |
+| **v0.2.x** (experimental, Windows) | The first engine functions in Rust, the two-pane menu, per-action key bindings, a field-of-view setting and draw distance for building meshes. |
 
 ## Rewrite to Rust
 
@@ -33,8 +37,8 @@ The long-term goal is an engine of our own that needs none of the translated ori
 
 | | Rewritten | Total |
 | --- | --- | --- |
-| Game logic functions | 894 (19.5%) | 4,588 |
-| All named functions (including RenderWare and libraries) | 921 (7.2%) | 12,760 |
+| Game logic functions | 1,044 (22.8%) | 4,588 |
+| All named functions (including RenderWare and libraries) | 1,071 (8.4%) | 12,760 |
 
 Already in Rust, among others: physics and collision, water, path finding, pickups and ferries, model and collision stores, weather, wanted level, vehicle damage, cull zones, radar, stats, garages, the audio manager, pad input and parts of peds, vehicles and the camera. The list is in [PROGRESS.md](PROGRESS.md), details and limits in [engine/README.md](engine/README.md).
 
@@ -62,15 +66,16 @@ Even with everything rewritten, you still need your own copy of the game: models
 
 ## Install (Windows)
 
-1. Download `LCS-PC-Setup.exe` from [Releases](../../releases).
+1. Download `LCS-PC-Setup.exe` from [Releases](../../releases). It is not signed: if SmartScreen blocks it, choose **More info > Run anyway**.
 2. Pick an install folder, then where the game data comes from:
    - **Your Android phone**, over USB with USB debugging on (ADB). If ADB is missing, Google's platform-tools are downloaded.
    - **APK files** already on your PC: `base.apk`, `split_config.arm64_v8a.apk`, `split_data_main.apk`.
+   - **One merged APK** that holds the whole game.
 3. Setup downloads a free toolchain and recompiles the game into `lcs.exe`. This takes about 3 minutes. The toolchain is llvm-mingw, embeddable Python, capstone and pyelftools; every file is checked by SHA-256 and removed when setup finishes.
 
 Requirements:
 - Windows 10/11 x64.
-- About 4 GB of free space during setup; about 2.5 GB stays installed.
+- About 8 GB of free space during setup with the detailed-buildings option (on by default), about 5 GB without it.
 - The 64-bit Android release, version 2.4.379. Other versions are rejected by SHA-256.
 
 **Saves and settings** are in `Documents\Rockstar Games\GTA Liberty City Stories`: the saves (`GTA3LCSsf*.b`), `gta_lcs.set`, `lcs.ini` and `lcs.log`. Uninstalling keeps this folder.
@@ -78,6 +83,23 @@ Requirements:
 **Radio stations.** The current Android release has no radio music. To add it, do one of these:
 - Put a `data_music.wad` into `<install>\data\assets\`.
 - Give setup the old `main.*.com.rockstargames.gtalcs.obb`, and it builds the WAD from the OBB.
+
+## Install (macOS)
+
+1. Download the `.dmg`, open it and open **Install GTA LCS**.
+2. The installer is not signed: if macOS blocks it, allow it in System Settings > Privacy & Security ("Open Anyway").
+3. Choose your copy of the game: a phone over USB, an `.apkm` bundle, one merged APK or a folder with split APKs.
+4. It needs the Xcode command line tools, about 6 GB of free space and 10-30 minutes.
+
+Details: [packaging/macos](packaging/macos/README.md).
+
+## Install (Linux)
+
+```bash
+bash lcs-linux-install.sh
+```
+
+The script asks where your copy of the game comes from, fetches the sources and recompiles the game into `~/.local/share/lcs`. It lists missing packages and asks before installing them. Options and details: [packaging/linux](packaging/linux/README.md).
 
 ## Controls
 

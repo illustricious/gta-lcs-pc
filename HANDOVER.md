@@ -1,6 +1,6 @@
 # Handover: GTA LCS Android → Windows x64 (static recompilation)
 
-Updated 10 December 2026.
+Updated 23 December 2026. Current numbers are in [PROGRESS.md](PROGRESS.md) and release notes in [docs/releases](docs/releases/v0.4.0.md); the sections below about porting state are older.
 
 - **Target:** `com.rockstargames.gtalcs` 2.4.379 (versionCode 4256228), ARM64.
 - **Platform:** Windows 10/11 x64.
