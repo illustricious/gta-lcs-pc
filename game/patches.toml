@@ -199,6 +199,10 @@ scale = [
 set = [
     { addrs = [0x39b7dc, 0x39b7fc, 0x39b81c, 0x39bbbc], old = "0x200000u", new = "0x800000u" },
     { addrs = [0x39b4ec], old = "0x6000u", new = "0x30000u" },
+    # cWorldStream::Stream: ClearEventFlag(0) then SetEventFlag(4 = busy). While the file thread chains to the next chunk,
+    # Update can poll in between, see the stream idle and swap the half-loaded buffers, then QueueBuildingSwaps reads a
+    # swap chunk as the sector and crashes. ClearEventFlag keeps the bits in its mask: keep "busy".
+    { addrs = [0x39c590], old = "(0u)", new = "(4u)" },
     # ProcessWheel: the rolling drag (no pedal) per frame follows the time step; the pedal brake is already held to the scaled grip limit (game/shadows.c rt_brake_scale)
     { addrs = [0x4f76e4], old = "SET_S(8, V(8).f[0] / V(0).f[0])", new = "SET_S(8, V(8).f[0] / V(0).f[0] * rt_brake_scale())" },
     # left_hand_traffic: s10 also is a 5.0 m distance test at 0x3bb244, so the two lane multiplies are mirrored instead
