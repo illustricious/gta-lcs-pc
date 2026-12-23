@@ -70,6 +70,14 @@ mod zones; // CTheZones
 mod phoneupdate; // CPhoneInfo::Update
 mod spritedraw; // CSprite2d drawing and textures
 mod zonetree; // CTheZones set-up, lookups and saving
+mod collision; // CCollision
+mod water; // CWaterLevel
+mod pathfind; // CPathFind
+mod pickups; // CPickups
+mod ferry; // CFerry
+mod colstore; // CColStore
+mod texlist; // CTexListStore
+mod modelinfo; // CModelInfo
 pub mod verify;
 mod wheel;
 

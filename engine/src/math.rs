@@ -304,7 +304,11 @@ macro_rules! vector_result {
         }
     };
 }
-vector_result!(G_3a5c10, G_3a5c10_orig, cross);
+#[no_mangle]
+pub unsafe extern "C" fn G_3a5c10(c: *mut Cpu) {
+    let out = (*c).x[8];
+    verify::port_floats::<4>(c, G_3a5c10_orig, out, |c| unsafe { cross(c.x[0], c.x[1], c.x[8]) });
+}
 vector_result!(G_3a5c54, G_3a5c54_orig, rotate_vector);
 vector_result!(G_3a5c98, G_3a5c98_orig, rotate_transposed);
 vector_result!(G_3a5d20, G_3a5d20_orig, transform);

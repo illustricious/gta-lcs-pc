@@ -1,0 +1,68 @@
+/* Shared part of porttest_fx.h. */
+#include "porttest_fx.h"
+
+struct fx_state fx;
+struct range { uint64_t at; int n; };
+static struct range ranges[256];
+static int nranges;
+static uint8_t before[0x80000], first[0x80000], second[0x80000];
+static size_t total;
+
+void fx_note(uint64_t v) { if (fx.n < 4096) fx.log[fx.n++] = v; }
+uint32_t fx_next(void) { fx.seed ^= fx.seed << 13; fx.seed ^= fx.seed >> 17; fx.seed ^= fx.seed << 5; return fx.seed; }
+void fx_bytes(uint64_t at, int n) {
+    uint64_t h = 1469598103934665603ull;
+    for (int i = 0; i < n; i++) h = (h ^ M8(at + i)) * 1099511628211ull;
+    fx_note(h);
+}
+void fx_reset_ranges(void) { nranges = 0; total = 0; }
+void fx_watch(uint64_t at, int n) {
+    if (nranges == 256 || total + n > sizeof before) { rt_log("porttest: fx_watch overflow\n"); abort(); }
+    ranges[nranges].at = at;
+    ranges[nranges++].n = n;
+    total += n;
+}
+static void save(uint8_t *to) {
+    size_t off = 0;
+    for (int i = 0; i < nranges; i++) memcpy(to + off, (void *)ranges[i].at, ranges[i].n), off += ranges[i].n;
+}
+static void restore(void) {
+    size_t off = 0;
+    for (int i = 0; i < nranges; i++) memcpy((void *)ranges[i].at, before + off, ranges[i].n), off += ranges[i].n;
+}
+unsigned fx_rnd(unsigned n) { return (unsigned)((((unsigned)rand() << 15) ^ (unsigned)rand()) % n); }
+float fx_anyf(float lo, float hi) {
+    unsigned k = fx_rnd(12);
+    return k == 0 ? 0.0f : k == 1 ? 1.0f : k == 2 ? hi : k == 3 ? lo : lo + (hi - lo) * (float)fx_rnd(100000) / 100000.0f;
+}
+void fx_noise(uint64_t at, int n) { for (int i = 0; i < n; i++) M8(at + i) = (uint8_t)rand(); }
+
+void fx_twice(CPU *c, void (*orig)(CPU *), void (*port)(CPU *), uint32_t entry, int bits) {
+    static uint64_t first_log[4096];
+    uint32_t seed = (uint32_t)rand() | 1;
+    uint64_t result[2];
+    int first_n = 0;
+    save(before);
+    for (int run = 0; run < 2; run++) {
+        CPU t = *c;
+        for (int i = 0; i < 8; i++) t.x[i] = fx.x[i], t.v[i].f[0] = fx.s[i];
+        restore();
+        fx.on = 1;
+        fx.seed = seed;
+        fx.n = 0;
+        (run ? port : orig)(&t);
+        fx.on = 0;
+        result[run] = bits == 64 ? t.x[0] : bits == 32 ? (uint32_t)t.x[0] : bits == -32 ? (uint32_t)t.v[0].d[0] : 0;
+        save(run ? second : first);
+        if (!run) memcpy(first_log, fx.log, 8 * fx.n), first_n = fx.n;
+    }
+    int calls = first_n != fx.n || memcmp(first_log, fx.log, 8 * fx.n) != 0;
+    int memory = memcmp(first, second, total) != 0;
+    if ((calls || memory || result[0] != result[1]) && fx.failures++ < 20)
+        rt_log("porttest: MISMATCH 0x%x calls %d memory %d result %llx/%llx\n", entry, calls, memory,
+               (unsigned long long)result[0], (unsigned long long)result[1]);
+}
+
+/* for the recorders of game/porttest.c that the porttest_*.c tests also reach (it cannot include porttest_fx.h) */
+int porttest_fx_on(void) { return fx.on; }
+void porttest_fx_note(uint64_t v) { fx_note(v); }

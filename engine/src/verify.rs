@@ -147,6 +147,14 @@ pub unsafe fn port_regions(c: *mut Cpu, original: unsafe extern "C" fn(*mut Cpu)
             continue;
         }
         core::ptr::copy_nonoverlapping(p as *const u8, theirs.add(at), n);
+        at += n;
+    }
+    // restore only after all results are saved: regions may overlap (two ferries with one model info)
+    at = 0;
+    for &(p, n) in regions {
+        if p == 0 {
+            continue;
+        }
         core::ptr::copy_nonoverlapping(before.add(at), p as *mut u8, n);
         at += n;
     }
@@ -187,6 +195,29 @@ pub unsafe fn port_regions(c: *mut Cpu, original: unsafe extern "C" fn(*mut Cpu)
         } else {
             rt_engine_mismatch(original as usize, ours, other);
         }
+    }
+}
+
+/// Like [`port_regions`] for `N` floats written at `out`, treating any NaN as equal to any NaN: which operand's NaN
+/// (and its sign) an FMA passes on depends on the operand order each compiler picked.
+pub unsafe fn port_floats<const N: usize>(c: *mut Cpu, original: unsafe extern "C" fn(*mut Cpu), out: u64, f: impl FnOnce(&mut Cpu)) {
+    if !enabled() {
+        f(&mut *c);
+        return;
+    }
+    let p = out as *mut [u32; N];
+    let before = core::ptr::read_unaligned(p);
+    let mut shadow: Cpu = *c;
+    original(&mut shadow);
+    let theirs = core::ptr::read_unaligned(p);
+    core::ptr::write_unaligned(p, before);
+    f(&mut *c);
+    let ours = core::ptr::read_unaligned(p);
+    CALLS.fetch_add(1, Ordering::Relaxed);
+    let nan = |w: u32| f32::from_bits(w).is_nan();
+    if (0..N).any(|i| ours[i] != theirs[i] && !(nan(ours[i]) && nan(theirs[i]))) {
+        MISMATCHES.fetch_add(1, Ordering::Relaxed);
+        rt_engine_mismatch(original as usize, out, out);
     }
 }
 

@@ -837,7 +837,9 @@ static struct { int on; uint32_t seed; int n; uint64_t log[2048]; } fx;
 static uint8_t fx_arena[0x10000];
 static size_t fx_used;
 static uint64_t fx_ped, fx_vehicle, fx_assoc;
-static void fx_note(uint64_t v) { if (fx.n < 2048) fx.log[fx.n++] = v; }
+int porttest_fx_on(void);             /* game/porttest_fx.c: a test of another file is recording */
+void porttest_fx_note(uint64_t v);
+static void fx_note(uint64_t v) { if (porttest_fx_on()) porttest_fx_note(v); else if (fx.n < 2048) fx.log[fx.n++] = v; }
 static uint32_t fx_next(void) { fx.seed ^= fx.seed << 13; fx.seed ^= fx.seed >> 17; fx.seed ^= fx.seed << 5; return fx.seed; }
 static void fx_bytes(uint64_t at, int n) {
     uint64_t h = 1469598103934665603ull;
@@ -852,14 +854,22 @@ static void fx_text(uint64_t at) { fx_bytes(at, (int)strlen((const char *)at)); 
         fx_note(0x##addr); \
         __VA_ARGS__ \
     }
+/* also records for the porttest_*.c tests: these callees change render state, which must not happen at start-up */
+#define FAKE_ALL(addr, ...) \
+    extern void G_##addr##_orig(CPU *c); \
+    void G_##addr(CPU *c) { \
+        if (!fx.on && !porttest_fx_on()) { G_##addr##_orig(c); return; } \
+        fx_note(0x##addr); \
+        __VA_ARGS__ \
+    }
 #define W(n) ((uint32_t)c->x[n])
-FAKE(515b50, fx_note(W(0)); fx_note(c->x[1]);)
-FAKE(57dd64, fx_note(c->x[0]); fx_note(W(1) & 1); fx_note(W(2) & 1); fx_note(W(3) & 1);)
+FAKE_ALL(515b50, fx_note(W(0)); fx_note(c->x[1]);)
+FAKE_ALL(57dd64, fx_note(c->x[0]); fx_note(W(1) & 1); fx_note(W(2) & 1); fx_note(W(3) & 1);)
 FAKE(516a40, fx_note(W(0)); fx_note(W(2)); fx_bytes(c->x[1], 16 * W(2));)
 FAKE(516cc8, fx_note(W(0)); fx_note(W(2)); fx_note(W(4)); fx_bytes(c->x[1], 16 * W(2)); fx_bytes(c->x[3], 2 * W(4));)
 FAKE(59df94, for (int k = 0; k < 4; k++) fx_note(c->x[k]); fx_note(W(4) & 1);)
 FAKE(51980c, fx_note(c->x[0]); c->v[0].f[0] = 0.1f + (float)(fx_next() % 100) / 37.0f;)
-FAKE(5181f8, fx_note(c->x[0]); c->x[0] = 1;)
+FAKE_ALL(5181f8, fx_note(c->x[0]); c->x[0] = 1;)
 FAKE(5187f8, fx_text(c->x[0]); fx_note(c->x[1]); fx_note(W(2)); c->x[0] = fx_next();)
 FAKE(518718, fx_note(c->x[0]); c->x[0] = (uint64_t)fx_arena + 0x100;)
 FAKE(555728, fx_text(c->x[0]); fx_text(c->x[1]); fx_text(c->x[2]); fx_note(W(3) & 1); fx_note(W(4) & 1);
@@ -1258,6 +1268,10 @@ static void test_zone_tree(CPU *c) {
 #undef A
 #undef T
 
+void porttest_collision(CPU *c);
+void porttest_path(CPU *c);
+void porttest_model(CPU *c);
+
 void port_test(CPU *c) {
     static int done, waited;
     if (done) return;
@@ -1277,6 +1291,9 @@ void port_test(CPU *c) {
     test_sprite_draw(c);
     test_phone_update(c);
     test_zone_tree(c);
+    porttest_collision(c);
+    porttest_path(c);
+    porttest_model(c);
     for (int i = 0; i < 4000; i++) {
         memset(nodes, 0, sizeof nodes);
         fill_assoc(assoc, hier);

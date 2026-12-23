@@ -455,3 +455,23 @@ call the renderer, audio, pads or allocators use `effect!` (`effect.rs`) and hav
 against the original on the same memory with those callees replaced by recorders, and compares the calls, the memory and
 the result. Intel Mac, 22 Dec 2026: 0 mismatches, 13,497,606 verified calls in the whole run. Not checked: Linux and
 Windows builds, and what the screen shows while playing.
+
+### CCollision, CWaterLevel, CPathFind, CPickups, CFerry, CColStore, CTexListStore and CModelInfo (`collision.rs`, `water.rs`, `pathfind.rs`, `pickups.rs`, `ferry.rs`, `colstore.rs`, `texlist.rs`, `modelinfo.rs`)
+
+218 functions. Not ported (12): `CCollision::Init`, `Shutdown`, `SortOutCollisionAfterLoad`; `CWaterLevel::RenderWater`,
+`RenderTransparentWater`; `CPathFind::PreparePathDataForType`, `Write`; `CPickups::DoPickUpEffects`, `RenderPickUpText`;
+`CFerry::ProcessControl`, `Init`, `Write`.
+
+The port tests of these classes are in `game/porttest_collision.c`, `porttest_path.c` and `porttest_model.c`, with a
+shared harness in `porttest_fx.h` / `porttest_fx.c`. Intel Mac, 23 Dec 2026: 0 mismatches, 13,476,541 verified calls with
+the port tests, 7,587,281 without them. Limits:
+
+- The scripted session only reaches a few seconds of gameplay (no walking or driving), so most of these functions are
+  checked by the random tests, not by real game data.
+- Road switching, level marking and flood fill list the whole node array as written; on the real map that is likely too
+  large for the verify scratch buffer, so the start-up test is their main check.
+- `AllocatePathFindInfoMem` is only checked for zeroed buffers of the expected size, and `PreparePathData` runs against a
+  fake per-type step.
+- `CrossProduct` treats any NaN as equal to any NaN under verification (the sign bit depends on the compiler's FMA
+  operand order).
+- Not checked: Linux and Windows builds, what the screen shows while playing, and `engine/prebuilt` (not rebuilt).
