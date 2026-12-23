@@ -17,6 +17,7 @@ mod fade;
 mod guest;
 mod handling;
 mod hud;
+mod waypoint; // player waypoint and route on the radar
 mod lod;
 mod math;
 mod mem;
@@ -89,6 +90,9 @@ mod weapon_effects; // CWeaponEffects
 mod projectile; // CProjectileInfo
 mod gamelogic; // CGameLogic
 mod playerinfo; // CPlayerInfo
+mod statetracker; // CStateTracker
+mod radar_state; // CRadar: blips, map tiles, camera angle
+mod radar_draw; // CRadar: drawing
 mod wanted; // CWanted
 mod weather; // CWeather
 pub mod verify;

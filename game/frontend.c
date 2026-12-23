@@ -65,7 +65,7 @@ static int input_root(void) { return host_active() && root_drawn && plat.frames-
  * stay native. */
 enum { K_PAGE, K_SUB, K_RESUME, K_NATIVE, K_BACK, K_VALUE, K_BIND, K_RESET, K_ENGINE, K_ACT, K_ACT_CLEAR, K_MAP, K_STOCK };
 typedef struct Row { const char *label; int kind; int arg; } Row;
-enum { S_FPS, S_VSYNC, S_DRAW, S_RES, S_RADAR, S_MODE, S_FOCUS, S_RADAR_SIZE, S_FOV, S_CAMDIST, S_COUNT };
+enum { S_FPS, S_VSYNC, S_DRAW, S_RES, S_RADAR, S_MODE, S_FOCUS, S_RADAR_SIZE, S_FOV, S_CAMDIST, S_STATS, S_COUNT };
 enum { S_LOOK = 40, S_FX0 /* 41..46 */, S_HUD0 = 50 /* 50..54 */, S_HUDSTYLE = 60 };
 static const Row boot_rows[] = {{"GAME",K_PAGE,2},{"SETTINGS",K_PAGE,41},{"EXIT GAME",K_PAGE,42}};
 static const Row continue_rows[] = {{"CONTINUE",K_PAGE,14},{"GAME",K_PAGE,2},{"SETTINGS",K_PAGE,41},{"EXIT GAME",K_PAGE,42}};
@@ -74,7 +74,7 @@ static const Row settings_rows[] = {{"GRAPHICS",K_SUB,2},{"CONTROLS",K_SUB,3},{"
 #define SETTINGS_COUNT ((int)(sizeof settings_rows / sizeof settings_rows[0]))
 static const Row effects_rows[] = {{"COLOUR LOOK",K_VALUE,S_LOOK},{"SHARPEN",K_VALUE,S_FX0},{"ANTI-ALIASING",K_VALUE,S_FX0+1},{"VIGNETTE",K_VALUE,S_FX0+2},{"BRIGHTNESS",K_VALUE,S_FX0+3},{"CONTRAST",K_VALUE,S_FX0+4},{"SATURATION",K_VALUE,S_FX0+5},{"BACK",K_BACK,0}};
 static const Row hud_rows[] = {{"STYLE",K_VALUE,S_HUDSTYLE},{"HUD",K_VALUE,S_HUD0},{"CLOCK",K_VALUE,S_HUD0+1},{"MONEY",K_VALUE,S_HUD0+2},{"HEALTH",K_VALUE,S_HUD0+3},{"ARMOUR",K_VALUE,S_HUD0+4},{"RADAR",K_VALUE,S_RADAR},{"RADAR SIZE",K_VALUE,S_RADAR_SIZE},{"BACK",K_BACK,0}};
-static const Row graphics_rows[] = {{"DISPLAY MODE",K_VALUE,S_MODE},{"FRAME RATE",K_VALUE,S_FPS},{"VSYNC",K_VALUE,S_VSYNC},{"DRAW DISTANCE",K_VALUE,S_DRAW},{"RESOLUTION",K_VALUE,S_RES},{"FIELD OF VIEW",K_VALUE,S_FOV},{"CAMERA DISTANCE",K_VALUE,S_CAMDIST},{"BACKGROUND PAUSE",K_VALUE,S_FOCUS},{"BACK",K_BACK,0}};
+static const Row graphics_rows[] = {{"DISPLAY MODE",K_VALUE,S_MODE},{"FRAME RATE",K_VALUE,S_FPS},{"VSYNC",K_VALUE,S_VSYNC},{"DRAW DISTANCE",K_VALUE,S_DRAW},{"RESOLUTION",K_VALUE,S_RES},{"FIELD OF VIEW",K_VALUE,S_FOV},{"CAMERA DISTANCE",K_VALUE,S_CAMDIST},{"BACKGROUND PAUSE",K_VALUE,S_FOCUS},{"STATS OVERLAY",K_VALUE,S_STATS},{"BACK",K_BACK,0}};
 enum { C_LOOK = 20, C_SENS, C_MOUSE0 /* 22..24 */ };
 /* button ids match main.c: A B X Y START BACK L1 R1 UP DOWN LEFT RIGHT L3 R3 */
 static const char *button_names[14] = {"BUTTON A","BUTTON B","BUTTON X","BUTTON Y","START","SELECT","L1","R1","D-PAD UP","D-PAD DOWN","D-PAD LEFT","D-PAD RIGHT","L3","R3"};
@@ -185,6 +185,7 @@ static void adjust(int row, int dir) {
     }
     else if (row == S_MODE) host_set_display_mode((plat.display_mode + (dir > 0 ? 1 : 2)) % 3);
     else if (row == S_FOCUS) { plat.pause_on_focus_loss = !plat.pause_on_focus_loss; snprintf(v, sizeof v, "%d", plat.pause_on_focus_loss); tweaks_save("pause_on_focus_loss", v); }
+    else if (row == S_STATS) stats_set(!stats_on);
     else if (row == C_LOOK) { plat.mouse_look = !plat.mouse_look; tweaks_save("mouse_look", plat.mouse_look ? "1" : "0"); }
     else if (row == C_SENS) {
         float v = plat.mouse_sensitivity + 0.25f * dir; if (v < 0.25f) v = 0.25f; if (v > 3.0f) v = 3.0f;
@@ -216,6 +217,7 @@ static void value_text(int row, char *o, size_t n) {
     case S_FOV: snprintf(o, n, "%d%%", (int)(tweaks_fov_scale() * 100.0f + 0.5f)); break;
     case S_MODE: snprintf(o, n, "%s", plat.display_mode == 0 ? "WINDOWED" : plat.display_mode == 2 ? "EXCLUSIVE" : "BORDERLESS"); break;
     case S_FOCUS: snprintf(o, n, "%s", plat.pause_on_focus_loss ? "ON" : "OFF"); break;
+    case S_STATS: snprintf(o, n, "%s", stats_on ? "ON" : "OFF"); break;
     case C_LOOK: snprintf(o, n, "%s", plat.mouse_look ? "ON" : "OFF"); break;
     case C_SENS: snprintf(o, n, "%.2f", plat.mouse_sensitivity); break;
     case C_MOUSE0: case C_MOUSE0 + 1: case C_MOUSE0 + 2: { int b = host_mouse_bind(row - C_MOUSE0); snprintf(o, n, "%s", b < 0 ? "NONE" : button_names[b]); break; }
@@ -713,10 +715,27 @@ int frontend_wheel(CPU *c, float dy) {
     selection = (selection + (dy > 0 ? n - 1 : 1)) % n; ui_sound(SND_MOVE);
     return 1;
 }
+static void set_waypoint(float x, float y) { /* the map is drawn shifted right by MAP_SHIFT of the width */
+    void lcs_waypoint_click(float x, float y);
+    lcs_waypoint_click((x - MAP_SHIFT) * 640.0f, y * 448.0f);
+    ui_sound(SND_SELECT);
+}
+void lcs_waypoint_placed(float x, float y) {
+    if (rt_verbose) rt_log("frontend: waypoint at %.0f %.0f\n", x, y);
+}
 int frontend_touch(CPU *c, int phase, float x, float y) {
     static int map_touch;
-    if (phase == 0 && input_root() && map_active && map_row_selected() && x * 640.0f > PANEL) map_touch = 1;
-    if (map_touch) { if (phase == 2) map_touch = 0; return 0; } /* drag on the map pans it (engine touch input) */
+    static float down_x, down_y, moved;
+    if (phase == 0 && input_root() && map_active && map_row_selected() && x * 640.0f > PANEL) { map_touch = 1; down_x = x; down_y = y; moved = 0; }
+    if (map_touch) { /* drag on the map pans it (engine touch input); a click without one sets the waypoint */
+        float d = fabsf(x - down_x) + fabsf(y - down_y);
+        if (d > moved) moved = d;
+        if (phase == 2) {
+            map_touch = 0;
+            if (moved < 0.008f) set_waypoint(x, y);
+        }
+        return 0;
+    }
     if (!input_root() && touch_row == -1) return 0;
     sync_selection();
     if (MS32(MENU + SCREEN) == 2) build_game_rows(c);
@@ -777,6 +796,18 @@ void host_ui_begin(CPU *c) {
 void host_ui_rect(CPU *c, float x, float y, float w, float h, unsigned rgba) { rect(c, x, y, w, h, rgba); }
 void host_ui_text(CPU *c, const char *s, float x, float y, float scale, unsigned rgba) { text(c, s, x, y, scale, rgba); }
 void host_ui_end(CPU *c) { call(c, 0x476f1c); /* draw/flush text */ }
+/* The distance to the waypoint, on the radar (engine/src/waypoint.rs); x and y are in the 640x448 HUD space. */
+void lcs_waypoint_label(CPU *c, float x, float y, float metres) {
+    char s[24];
+    if (metres < 1000) snprintf(s, sizeof s, "%d M", (int)metres / 10 * 10);
+    else snprintf(s, sizeof s, "%.2f KM", metres / 1000.0f);
+    CPU keep = *c;
+    host_ui_begin(c); /* the HUD leaves the font right justified */
+    rect(c, x - 3, y - 2, 8.0f + 7.0f * strlen(s), 14, 0xd70e0c0c);
+    text(c, s, x, y, 0.34f, 0xffffffff);
+    host_ui_end(c);
+    *c = keep;
+}
 
 /* The title prompt is a GXT string ("Tap To Continue"). Find its key by asking the engine's own
  * CText::Get for every key-shaped string in the module's rodata, then rewrite the text in place
@@ -857,6 +888,50 @@ static void draw_list(CPU *c, const Row *items, int count, int sel, int top, flo
         rect(c, bx, st + span * top / count, 3, span * VISIBLE_ROWS / count, 0xff000099);
     }
 }
+/* The engine's own screen code still has to run (it advances fades and keeps the menu state), but nothing of the
+ * mobile layout may reach the screen: its draw calls are dropped. */
+extern int rt_gl_mute;
+static void run_native_muted(CPU *c) {
+    rt_gl_mute = 1;
+    G_527bf4_orig(c);
+    rt_gl_mute = 0;
+}
+/* Stats, Brief and Help: the engine's text, captured, in a desktop layout. Input stays native (up/down, back). */
+static int info_page(int s) { return s == 1 || s == 3 || s == 62; }
+static void draw_info(CPU *c, int screen) {
+    CPU saved = *c;
+    font_capture = 1; ncaps = 0;
+    run_native_muted(c);
+    font_capture = 0;
+    *c = saved;
+    const char *title = screen == 1 ? "STATS" : screen == 3 ? "BRIEFS" : "HELP";
+    call(c, 0x5339ec); call(c, 0x4a2ea0);
+    rect(c, 0, 0, 640, 448, 0xff171717);
+    rect(c, 0, 74, 640, 2, 0xff000099);
+    rt_invoke(c, G + 0x47563c, 1, 3ull);
+    call(c, 0x4755dc); call(c, 0x475628); call(c, 0x475598);
+    call(c, 0x475584); call(c, 0x4786a8); call(c, 0x47867c);
+    c->v[0].f[0] = 630; call(c, 0x4755a8);
+    text(c, title, 40, 40, .80f, 0xffffffff);
+    /* strings that share a line: the first is the label, the rest its value */
+    for (int i = 0; i < ncaps; i++) {
+        float y = caps[i].y;
+        /* the mobile footer: the page name in large letters (drawn several times for its outline) and a Back button */
+        if (y < 0 || y > 372 || !caps[i].s[0] || (caps[i].x > 600 && y > 350)) continue;
+        int column = 0;
+        for (int k = 0; k < i; k++) if (fabsf(caps[k].y - y) < 6.0f && caps[k].s[0]) column++;
+        float x = column == 0 ? 40.0f : 420.0f + 150.0f * (column - 1);
+        text(c, caps[i].s, x, 90.0f + y * 0.80f, .46f, column ? 0xffffffff : 0xffd2d2d2);
+    }
+    text(c, plat.pad_input ? "B   BACK" : "ESC   BACK", 40, 420, .40f, 0xffbfbfbf);
+    call(c, 0x476f1c);
+    static int logged = -1;
+    if (rt_verbose && logged != screen) {
+        logged = screen;
+        for (int k = 0; k < ncaps; k++) rt_log("frontend: info %d text %.1f,%.1f [%s]\n", screen, caps[k].x, caps[k].y, caps[k].s);
+    }
+    *c = saved;
+}
 void G_527bf4(CPU *c) {
     /* host_native_button runs guest code on this CPU: keep x0 (the menu) and the rest for the original draw below */
     CPU entry = *c;
@@ -866,6 +941,9 @@ void G_527bf4(CPU *c) {
     if (!host_active()) {
         game_built = 0;
         end_pause_map(c);
+        int past_title = enabled && M64(G + 0x7fd478) && M8(M64(G + 0x7fd478));
+        if (past_title && info_page(MS32(MENU + SCREEN)) && menu_gate()) { draw_info(c, MS32(MENU + SCREEN)); strip_capture(); return; }
+        if (past_title && !plat.in_ui) { run_native_muted(c); return; } /* the menu closing (Resume) */
         G_527bf4_orig(c);
         if (frontend_title()) patch_title_text(c);
         return;
@@ -875,7 +953,7 @@ void G_527bf4(CPU *c) {
      * initialises text/UI state. Keep those side effects before repainting
      * the layout; native submenus depend on them. */
     font_capture = engine_page(MS32(MENU + SCREEN)) || slot_page(MS32(MENU + SCREEN)); ncaps = 0; /* engine pages: record their text, draw it ourselves */
-    G_527bf4_orig(c);
+    run_native_muted(c);
     font_capture = 0;
     *c = saved;
     root_drawn = 1;
@@ -1115,6 +1193,7 @@ static int draw_pause_map(CPU *c, int render) {
     call(c, 0x35810c);
     int mode = getenv("LCS_MAPMODE") ? atoi(getenv("LCS_MAPMODE")) : 1;
     if (mode == 1) rt_invoke(c, G + 0x54f3ec, 1, rm);
+    { void lcs_waypoint_on_map(CPU *c); lcs_waypoint_on_map(c); }
     rt_gl_dx = 0;
     qViewport(0, 0, plat.width, plat.height);
     *c = keep;

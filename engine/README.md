@@ -517,3 +517,36 @@ port tests, 7,889,072 without them. Values broken on purpose in each of the four
 `CPickups::PassTime` and `CTimer::Update` run for real under `PassTime` and `SortOutStreamingAndMemory`, so their effects
 are not compared; `ClearScanCodes` on a wrapped scan code is not tested; dying, rockets and the taxi short cut have not
 been played. Linux and Windows builds and `engine/prebuilt` were not rebuilt.
+
+### CStateTracker, CRadar logic and small CStats functions (`statetracker.rs`, `radar_state.rs`, `stats.rs`)
+
+41 functions: the renderer's cache of GL vertex attribute and buffer bindings (all of `CStateTracker`), clearing,
+restyling and loading radar blips, the radar colours, the cached camera angle, the streaming of the map tiles, and ten
+setters and getters of `CStats`. Not ported: the other 21 `CRadar` functions (mostly drawing) and `CStats::Init`, the
+radio station list, the two rating strings and `SaveStats`/`LoadStats`.
+
+The port tests are in `game/porttest_batch2.c`. Intel Mac, 23 Dec 2026: 0 mismatches, 14,612,653 verified calls with the
+port tests (tree holding only this batch), 7,892,242 without them (tree with other uncommitted work too). Values broken
+on purpose in each of the three files showed up as mismatches; the first such run missed a broken comparison in
+`statetracker.rs` until the test refreshed the cached state before every case. Limits: GL calls, `RemoveMapSection` and
+`CCamera::GetLookDirection` are recorders in the tests; the screen was not compared by eye. Linux and Windows builds and
+`engine/prebuilt` were not rebuilt.
+
+`tools/rust_progress.py` now also counts `query64!`, `empty!` and macro calls split over lines, which adds 22 functions
+ported earlier (the `CPacManPickups` stubs among them).
+
+### CRadar drawing (`radar_draw.rs`, `radar_state.rs`)
+
+18 functions: loading and freeing the radar's textures, its frame update and range, the blips (sprites, height marks,
+3D markers, fading at the edge), the player arrow, the legend with its text, the clipping and drawing of map tiles,
+`Initialise` and `ClearBlipForEntity`. That is the rest of `CRadar` except `DrawRadarMap`, `DrawRadarMask` and
+`TransformRadarPointToScreenSpace`, which the HUD code hooks. The modern HUD tells blips from map corners by the
+address the screen transform is called from, so the port passes the original's addresses.
+
+The port tests are in `game/porttest_batch3.c`. Intel Mac, 23 Dec 2026: 0 mismatches, 14,660,299 verified calls with the
+port tests and 7,896,997 without them (tree with other uncommitted work too). One value or condition broken on purpose
+in each of the 18 functions showed up as a mismatch; two of them (blink timing) only after the test got the exact limits.
+The radar was compared by eye with a build from before the port, in both HUD styles, standing next to a car. Limits: the
+menu map and its legend have not been looked at; the port tests keep the screen transform on its menu-map path and fake
+3D markers, textures, render states and the player queries; printed legend text is not compared (the string is left
+empty), only which text is looked up. Linux and Windows builds and `engine/prebuilt` were not rebuilt.

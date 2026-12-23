@@ -1,13 +1,21 @@
 # macOS installer (Intel)
 
 ```bash
-bash packaging/macos/make_dmg.sh      # -> build/installer/GTA-LCS-macOS-Installer.dmg
+bash packaging/macos/make_dmg.sh      # -> build/installer/GTA-LCS-<version>-macOS-Intel.dmg
 ```
 
-The `.dmg` holds the sources and `Install GTA LCS.command`; no game code or data. The player double-clicks it, picks their own
-`.apkm` or merged `.apk`, and `packaging/linux/install.sh` recompiles the game on their Mac into `~/.local/share/lcs`, with an app
-in `~/Applications`. Needs the Xcode command line tools (offered if missing). SDL3 (official framework, pinned hash), capstone,
-pyelftools, Rust and the crates are downloaded; no Homebrew, no sudo.
+The `.dmg` holds the sources and `Install GTA LCS.command`; no game code or data. The player double-clicks it and chooses
+where their own copy of the game comes from:
 
-The installer is not signed or notarised: macOS asks the player to allow it (right-click, Open, or System Settings > Privacy &
-Security).
+- an Android phone over USB (ADB; Android platform-tools are downloaded if `adb` is missing),
+- an `.apkm` bundle,
+- one merged `.apk`,
+- a folder with split APKs (`base.apk`, `split_config.arm64_v8a.apk`, `split_data_main.apk`).
+
+For the three file choices an old `main.*.obb` can be added for the radio stations. `packaging/linux/install.sh` then
+recompiles the game on their Mac into `~/.local/share/lcs`, with an app in `~/Applications`. Needs the Xcode command line
+tools (offered if missing). SDL3 (official framework, pinned hash), capstone, pyelftools, Rust and the crates are
+downloaded; no Homebrew, no sudo.
+
+The installer is not signed or notarised: macOS blocks it the first time. Allow it in System Settings > Privacy & Security
+("Open Anyway"); on macOS 14 and older, right-click and Open also works.

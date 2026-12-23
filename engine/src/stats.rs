@@ -233,3 +233,23 @@ scalar!(G_3654fc, G_3654fc_orig, |c| {
     // fmin hands a NaN operand through with its sign
     if done.is_nan() { done } else { fmin(done, 100.0) }
 });
+// SetTotalNumberKillFrenzies(int), SetTotalNumberMissions(int)
+change!(G_3652ac, G_3652ac_orig, Ret::None, |_a| [(got(0x7fa470), 4)], |c| { w32(got(0x7fa470), c.w(0)) });
+change!(G_3652bc, G_3652bc_orig, Ret::None, |_a| [(got(0x7fa478), 4)], |c| { w32(got(0x7fa478), c.w(0)) });
+// GetFavoriteRadioStationList(int)
+scalar!(G_364580, G_364580_orig, |c| {
+    rf32(got(0x7fa5b0).wrapping_add((c.w(0) as i32 as i64 * 4) as u64))
+});
+// MoneySpentOnProperty, MoneySpentOnFashion, NumOfStoresKnockedOff, NumOfAssassinations: empty
+change!(G_3652e8, G_3652e8_orig, Ret::None, |_a| [], |c| { let _ = c; });
+change!(G_365308, G_365308_orig, Ret::None, |_a| [], |c| { let _ = c; });
+change!(G_365328, G_365328_orig, Ret::None, |_a| [], |c| { let _ = c; });
+change!(G_365348, G_365348_orig, Ret::None, |_a| [], |c| { let _ = c; });
+// CheckPointReachedUnsuccessfully
+change!(G_3654a8, G_3654a8_orig, Ret::None, |_a| [(got(0x7fa570), 4)], |c| {
+    let _ = c;
+    w32(got(0x7fa570), 0);
+});
+// HasSonyCDBeenRead(u32), NumberSonyCDsRead: the latter reads the first flag, not a count
+change!(G_3654dc, G_3654dc_orig, Ret::W0, |_a| [], |c| { c.set_w(0, r8(got(0x7fa5a8) + c.w(0) as u64) as u32) });
+change!(G_3654ec, G_3654ec_orig, Ret::W0, |_a| [], |c| { c.set_w(0, r8(got(0x7fa5a8)) as u32) });

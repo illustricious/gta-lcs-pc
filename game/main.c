@@ -579,6 +579,7 @@ static void pump_events(void) {
                 if (down) toggle_fullscreen(); /* Alt+Enter / F11: window <-> the last fullscreen mode */
                 break;
             }
+            if (e.key.scancode == SDL_SCANCODE_F9) { if (down) stats_set(!stats_on); break; } /* performance overlay */
             if (e.key.scancode == SDL_SCANCODE_F4 && down && (e.key.mod & SDL_KMOD_ALT)) { plat.quit = 1; break; }
             if (down && frontend_key((int)e.key.scancode)) break; /* host menu is capturing a key binding */
             int b = key_button(e.key.scancode);

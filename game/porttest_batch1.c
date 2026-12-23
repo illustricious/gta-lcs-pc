@@ -26,7 +26,6 @@ int porttest_batch1_fake(uint32_t addr, CPU *c) {
 }
 
 FAKE(32e93c, fx_note(W(0) & 0xff); fx_note(W(1) & 0xff);)          /* CClock::SetGameClock */
-FAKE(35b898, fx_note(W(0)); fx_note(W(1));)                        /* CRadar::ClearBlipForEntity */
 FAKE(370d54, )                                                     /* CTimer::Stop */
 FAKE(3bc890, fx_note(c->x[0]);)                                    /* JoinCarWithRoadSystem; also vtable add */
 FAKE(3d9bd8, fx_note(W(0) & 1);)                                   /* TakeRemoteControlledCarFromPlayer */

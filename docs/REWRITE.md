@@ -5,9 +5,9 @@ Status on 23 December 2026. The numbers come from `tools/rust_progress.py`; the 
 
 | | Rewritten | Total |
 | --- | --- | --- |
-| Game logic functions (`C*` / `c*` classes) | 960 (20.9%) | 4,588 |
-| Game logic instructions | 53,175 (9.8%) | 543,463 |
-| All named functions (RenderWare and libraries included) | 987 (7.7%) | 12,760 |
+| Game logic functions (`C*` / `c*` classes) | 1,041 (22.7%) | 4,588 |
+| Game logic instructions | 59,046 (10.9%) | 543,463 |
+| All named functions (RenderWare and libraries included) | 1,068 (8.4%) | 12,760 |
 
 The instruction share is the better measure of the work left: most ported functions so far are the small ones.
 
@@ -18,11 +18,11 @@ machine code left. It gets there in four stages, and the game stays playable aft
 
 ## Stage 1: game logic, function by function (in progress)
 
-3,628 functions are left. Each batch is a set of whole classes, so that their tests can share fake objects.
+3,547 functions are left. Each batch is a set of whole classes, so that their tests can share fake objects.
 
 | Batch | Classes | Functions left | Why here |
 | --- | --- | --- | --- |
-| 1. Small gameplay systems | CPlayerInfo, CGameLogic, CProjectileInfo, CWeaponEffects and CDarkel (mostly done), CRestart, CWeapon, CAccidentManager, CTrafficLights, CStateTracker, CPacManPickups, rest of CRadar and CStats | about 170 | Few dependencies, easy to see in game |
+| 1. Small gameplay systems | CRestart, CAccidentManager, CStateTracker, CPacManPickups and CRadar (done; DrawRadarMap, DrawRadarMask and the screen transform belong to the HUD code); CPlayerInfo, CGameLogic, CProjectileInfo, CWeaponEffects, CDarkel, CTrafficLights and CStats (mostly done); CWeapon | 57 | Few dependencies, easy to see in game |
 | 2. World and streaming | CWorld, CEntity, CPhysical, CObject, CPopulation, CStreaming, cWorldStream, CFileLoader, model infos | about 600 | Everything else stands on these |
 | 3. Vehicles | CVehicle, CAutomobile, CBike, CBoat, CHeli, CPlane, CTrain, CCarCtrl, CCarAI | about 360 | Physics is already in Rust |
 | 4. Peds | CPed, CPlayerPed, CCopPed and the other ped classes, attractors, gangs | about 510 | The largest single area |

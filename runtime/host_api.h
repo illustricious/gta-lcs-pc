@@ -16,6 +16,7 @@ extern char rt_log_path[];
 
 /* post-processing settings: sharpen, fxaa, vignette, brightness, contrast, saturation */
 void tweaks_fx(float out[6]);
+extern char rt_gl_renderer[96], rt_gl_device[96]; /* what draws, for the performance overlay */
 
 /* replaced files inside an asset archive; all functions accept m == NULL (no replacements) */
 struct Mods;

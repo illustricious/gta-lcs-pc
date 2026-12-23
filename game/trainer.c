@@ -317,6 +317,10 @@ void G_48488c(CPU *c) {
     CPU after = *c;
     *c = entry;
     trainer_draw(c);
+    if (stats_on) {
+        *c = entry;
+        stats_draw(c);
+    }
     *c = after;
 }
 

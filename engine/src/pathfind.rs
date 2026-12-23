@@ -56,7 +56,7 @@ const SWAP_CONNECTIONS: u64 = 0x3cb768;
 const PREPARE_FOR_TYPE: u64 = 0x3cbd6c;
 
 #[inline]
-unsafe fn coord(node: u64, at: u64) -> f32 {
+pub(crate) unsafe fn coord(node: u64, at: u64) -> f32 {
     ri16(node + at) as f32 * 0.125
 }
 
@@ -71,7 +71,7 @@ unsafe fn flags(node: u64) -> u16 {
     r16(node + 0x10)
 }
 
-unsafe fn paths() -> u64 {
+pub(crate) unsafe fn paths() -> u64 {
     r64(got(GOT_PATHS))
 }
 
@@ -707,7 +707,7 @@ pub unsafe extern "C" fn G_3ce304(c: *mut Cpu) {
 
 /// CPathFind::DoPathSearch: a bucket queue (512 buckets by distance) run from the target until the start is reached,
 /// then the path is read back from the start.
-unsafe fn path_search(
+pub(crate) unsafe fn path_search(
     this: u64,
     ty: u32,
     start_pos: u64,

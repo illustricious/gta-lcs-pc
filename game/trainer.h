@@ -7,6 +7,10 @@ int trainer_is_open(void);
 int trainer_take_changed(void); /* 1 once after the menu opened or closed */
 void trainer_tick(CPU *c); /* runs queued actions on the game thread */
 void trainer_draw(CPU *c);
+/* performance overlay (stats_overlay.c) */
+extern int stats_on;
+void stats_set(int on); /* switches it and saves show_stats */
+void stats_draw(CPU *c);
 /* 2D drawing helpers of the host menu (frontend.c) */
 void host_ui_begin(CPU *c);
 void host_ui_rect(CPU *c, float x, float y, float w, float h, unsigned rgba);

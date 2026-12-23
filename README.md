@@ -21,7 +21,8 @@ A native x86_64 port of **GTA: Liberty City Stories for Android (2.4.379)** for 
 | Release | What it is |
 | --- | --- |
 | **v0.1.0** (stable) | The pure static recompilation: every game function is the original code translated to C. It runs smoothly; take it if you want the plain original code. |
-| **v0.3.0** (experimental, default download) | v0.2.x plus detailed buildings farther away (optional), loose-file mods, a single merged APK install and more Rust ports. |
+| **v0.4.0** (experimental, macOS Intel first) | Metal renderer on macOS, modern HUD style with waypoint, performance overlay, 1,041 game functions in Rust. |
+| **v0.3.0** (experimental, default Windows download) | v0.2.x plus detailed buildings farther away (optional), loose-file mods, a single merged APK install and more Rust ports. |
 | **v0.2.x** (experimental) | The same port with the first engine functions in Rust, the two-pane menu, per-action key bindings, a field-of-view setting and draw distance for building meshes. |
 
 ## Rewrite to Rust
@@ -113,6 +114,7 @@ Everything is in the in-game **Settings → Graphics** menu and in `lcs.ini`:
 | `left_hand_traffic` | 0 | Experimental: drive on the left |
 | `res_scale` | 0 | Internal render scale, 0 = engine default |
 | `radar`, `radar_margin` | `bottom-left`, 28 | `top-left` = mobile position |
+| `hud_style` | `legacy` | `modern` = rounded rectangular radar with a tilted map, red health bar (and armour) top-left, weapon and money top-right only for a few seconds after they change |
 | `mouse_look`, `mouse_sensitivity` | 1, 1.0 | Mouse camera |
 | `pause_on_focus_loss` | 0 | Open the pause menu when the window loses focus |
 | `definitive_menu` | 1 | Vertical menu on the left; 0 = the original carousel |
@@ -120,6 +122,14 @@ Everything is in the in-game **Settings → Graphics** menu and in `lcs.ini`:
 The game was made for 30 fps. At 60 or 120 fps some things that the original counts per frame behave differently. The coasting drag of cars is fixed; health draining too fast in the mission at the gas station (seen at 120 fps) is a known, unsolved problem. Use `fps_cap=30` for the original behaviour.
 
 The engine always renders at the desktop resolution into an off-screen framebuffer. That image is scaled (letterboxed) into the window, so the window can be resized at any time.
+
+### Waypoint
+
+With the modern HUD, click the map in the pause menu to set a destination (click it again to remove it). The radar shows the road route and the distance. The route covers roads on the same island; a waypoint is not saved, and placing one needs the mouse.
+
+### Performance overlay (F9)
+
+**Settings → Graphics → Stats overlay** or **F9** (`show_stats` in `lcs.ini`) shows the renderer (Metal or OpenGL ES), the GPU, frame rate and frame times, the game's memory use, CPU load and the render size. While it is on, the same numbers are written to `lcs.log` every 5 seconds; while it is off, nothing is measured, drawn or logged. It is off by default.
 
 ### Trainer (F10)
 

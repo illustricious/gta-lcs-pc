@@ -3,6 +3,7 @@
  * owns and reads; no engine behaviour is replaced.  See docs/SETTINGS.md
  * for how to add one. */
 #include "tweaks.h"
+#include "trainer.h"
 #include "platform.h"
 #include "rt.h"
 #include "frontend.h"
@@ -100,7 +101,7 @@ static const char *DEFAULT_INI =
     "anisotropy=16\n"
     "; 1 = F10 opens the trainer: time, teleport, spawn vehicle, change character\n"
     "trainer=0\n"
-    "; HUD style: legacy (the game's own) or modern (GTA IV style: health and armour ring around the radar)\n"
+    "; HUD style: legacy (the game's own) or modern (rounded rectangular radar with a tilted map, red health bar top-left, weapon and money top-right when they change)\n"
     "hud_style=legacy\n"
     "; HUD parts, 1 = shown: hud (everything, including messages), hud_clock, hud_money, hud_health, hud_armour\n"
     "hud=1\n"
@@ -188,6 +189,7 @@ void tweaks_set(const char *line, const char *val) {
     else if (!strcmp(line, "pvs_culling")) cfg.pvs_culling = atoi(val);
     else if (!strcmp(line, "anisotropy")) cfg.aniso = atoi(val) < 1 ? 1 : atoi(val) > 16 ? 16 : atoi(val);
     else if (!strcmp(line, "trainer")) cfg.trainer = atoi(val);
+    else if (!strcmp(line, "show_stats")) stats_on = atoi(val) != 0;
     else if (!strcmp(line, "traffic_range")) cfg.traffic_range = (float)atof(val);
     else if (!strcmp(line, "spawn_fade")) cfg.spawn_fade = (float)atof(val);
     else if (!strcmp(line, "draw_distance")) cfg.draw_distance = (float)atof(val);

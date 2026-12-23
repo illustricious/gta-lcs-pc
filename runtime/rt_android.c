@@ -473,6 +473,8 @@ void rt_gl_vsync(int on) {
 
 static int gl_started;
 
+char rt_gl_renderer[96] = "UNKNOWN", rt_gl_device[96] = ""; /* for the performance overlay */
+
 static void create_context(void) {
     if (gl_started) return;
     gl_started = 1;
@@ -521,7 +523,14 @@ static void create_context(void) {
     rt_gl_vsync(plat.vsync ? 1 : 0);
     typedef const char *(__stdcall *GetString)(unsigned);
     GetString gs = (GetString)rt_gl_proc("glGetString");
-    if (gs) rt_log("GL: %s | %s | %s\n", gs(0x1F00), gs(0x1F01), gs(0x1F02));
+    if (gs) {
+        rt_log("GL: %s | %s | %s\n", gs(0x1F00), gs(0x1F01), gs(0x1F02));
+        const char *device = gs(0x1F01), *angle = strstr(device, "ANGLE (");
+        snprintf(rt_gl_renderer, sizeof rt_gl_renderer, "%s", metal ? "METAL (OWN RENDERER)" : angle ? "OPENGL ES (ANGLE)" : "OPENGL ES (DRIVER)");
+        /* ANGLE's name is "ANGLE (vendor, API: device, version)": keep the device */
+        const char *from = metal ? "" : angle && strstr(device, ": ") ? strstr(device, ": ") + 2 : device;
+        snprintf(rt_gl_device, sizeof rt_gl_device, "%.*s", angle ? (int)strcspn(from, ",") : 48, from);
+    }
 }
 
 IMP(eglGetDisplay) { RET(0xD15); }
