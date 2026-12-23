@@ -1,6 +1,6 @@
 # Linux installer
 
-`install.sh` is the Linux counterpart of `LCS-PC-Setup.exe`. It holds no game code and no game data: it takes the game from **your own
+`install.sh` is the Linux counterpart of `GTA-LCS-<version>-Windows-x64.exe`. It holds no game code and no game data: it takes the game from **your own
 Android copy** and recompiles it on your PC. x86_64 with AVX2/FMA (Haswell or newer); tested on Ubuntu 24.04 (Mesa Intel, SDL 3.4.18).
 
 ```
@@ -15,6 +15,15 @@ bash packaging/linux/install.sh --uninstall        # saves are kept
 Without a checkout: `git clone https://github.com/illustricious/gta-lcs-pc && bash gta-lcs-pc/packaging/linux/install.sh`.
 Options: `--prefix DIR` (default `~/.local/share/lcs`), `--obb FILE` (old `main.*.obb`, brings the radio stations back), `--jobs N`,
 `--yes` (no questions, apt installs allowed), `--skip-deps`, `--no-build` (stop after the data import), `--no-menu`.
+
+## Click installer (.deb)
+
+For Ubuntu, Mint and Debian: double-click `GTA-LCS-<version>-Linux-x86_64.deb`, install it, then open **Install GTA LCS** from the
+application menu. A wizard (`gui.sh`) asks where the game comes from (`.apkm`, split APKs, a phone over ADB, or a merged APK),
+shows a progress bar and starts the game. The package depends on the build tools, so the package installer fetches them.
+Removing the package does not remove the game: use **Uninstall** in the wizard first. Other distributions use `install.sh`.
+
+Build the package with `bash packaging/linux/make_deb.sh` (output in `build/installer/`).
 
 ## What it does
 

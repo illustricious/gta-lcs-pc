@@ -14,9 +14,9 @@ All installers are on the [v0.4.0 release](https://github.com/illustricious/gta-
 
 | Platform | Installer | State of v0.4.0 |
 | --- | --- | --- |
-| Windows 10/11 x64 | [LCS-PC-Setup.exe](https://github.com/illustricious/gta-lcs-pc/releases/download/v0.4.0/LCS-PC-Setup.exe), see [Install on Windows](#install-windows) | Built and tested with scripted play |
+| Windows 10/11 x64 | [GTA-LCS-0.4.0-Windows-x64.exe](https://github.com/illustricious/gta-lcs-pc/releases/download/v0.4.0/GTA-LCS-0.4.0-Windows-x64.exe), see [Install on Windows](#install-windows) | Built and tested with scripted play |
 | macOS 12+ (Intel, AVX2) | [GTA-LCS-0.4.0-macOS-Intel.dmg](https://github.com/illustricious/gta-lcs-pc/releases/download/v0.4.0/GTA-LCS-0.4.0-macOS-Intel.dmg), see [Install on macOS](#install-macos) | Own Metal renderer written in Rust ([metal/](metal/)); where current development happens |
-| Linux x86_64 | [lcs-linux-install.sh](https://github.com/illustricious/gta-lcs-pc/releases/download/v0.4.0/lcs-linux-install.sh), see [Install on Linux](#install-linux) | Script tested on Ubuntu 24.04 with an earlier version; v0.4.0 has not been built on Linux yet |
+| Linux x86_64 | [GTA-LCS-0.4.0-Linux-x86_64.deb](https://github.com/illustricious/gta-lcs-pc/releases/download/v0.4.0/GTA-LCS-0.4.0-Linux-x86_64.deb) (Ubuntu, Mint, Debian) or [lcs-linux-install.sh](https://github.com/illustricious/gta-lcs-pc/releases/download/v0.4.0/lcs-linux-install.sh), see [Install on Linux](#install-linux) | Script tested on Ubuntu 24.04 with an earlier version; v0.4.0 has not been built on Linux yet |
 
 Apple Silicon Macs are not supported.
 
@@ -66,7 +66,7 @@ Even with everything rewritten, you still need your own copy of the game: models
 
 ## Install (Windows)
 
-1. Download `LCS-PC-Setup.exe` from [Releases](../../releases). It is not signed: if SmartScreen blocks it, choose **More info > Run anyway**.
+1. Download `GTA-LCS-0.4.0-Windows-x64.exe` from [Releases](../../releases). It is not signed: if SmartScreen blocks it, choose **More info > Run anyway**.
 2. Pick an install folder, then where the game data comes from:
    - **Your Android phone**, over USB with USB debugging on (ADB). If ADB is missing, Google's platform-tools are downloaded.
    - **APK files** already on your PC: `base.apk`, `split_config.arm64_v8a.apk`, `split_data_main.apk`.
@@ -94,6 +94,9 @@ Requirements:
 Details: [packaging/macos](packaging/macos/README.md).
 
 ## Install (Linux)
+
+On Ubuntu, Mint or Debian, open `GTA-LCS-0.4.0-Linux-x86_64.deb`, install it, then run **Install GTA LCS** from the application menu.
+On other distributions use the script:
 
 ```bash
 bash lcs-linux-install.sh

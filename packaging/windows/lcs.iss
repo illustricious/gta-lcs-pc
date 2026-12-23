@@ -1,5 +1,5 @@
-; Inno Setup script: LCS-PC-Setup.exe for the GTA: Liberty City Stories PC port.
-; Compile:  iscc packaging\windows\lcs.iss   (output: build\installer\LCS-PC-Setup.exe)
+; Inno Setup script: GTA-LCS-<version>-Windows-x64.exe for the GTA: Liberty City Stories PC port.
+; Compile:  iscc packaging\windows\lcs.iss   (output: build\installer\GTA-LCS-<version>-Windows-x64.exe)
 ;
 ; The installer contains no game code or data. On the player's PC it
 ;   1. copies the game data from their own Android copy (lcs-data.exe: ADB, or APK files),
@@ -35,7 +35,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#Root}\build\installer
-OutputBaseFilename=LCS-PC-Setup
+OutputBaseFilename=GTA-LCS-{#AppVersion}-Windows-x64
 UninstallDisplayIcon={app}\lcs.exe
 Compression=lzma2
 SolidCompression=yes

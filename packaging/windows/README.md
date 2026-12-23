@@ -1,6 +1,6 @@
 # Installer
 
-`LCS-PC-Setup.exe` (about 3.5 MB) contains no game code and no game data. On the player's PC it does three things:
+`GTA-LCS-<version>-Windows-x64.exe` (about 3.5 MB) contains no game code and no game data. On the player's PC it does three things:
 
 1. **Imports the data** from the player's own Android copy with `lcs-data.exe`. The source is the phone over ADB, APK files already on the PC, or one merged APK (`lcs-data --apk FILE`).
 2. **Downloads a free toolchain** on the wizard's download page. Each file is checked against a pinned SHA-256:
@@ -18,12 +18,12 @@ On a 16-thread PC the whole install took 2 min 53 s, from download to finished `
 
 0. `cargo build --release --target x86_64-pc-windows-msvc --manifest-path tools\worldtool\Cargo.toml --target-dir build\worldtool`, with the `CARGO_ENCODED_RUSTFLAGS` path remapping from HANDOVER.md plus `-C target-feature=+crt-static`.
 1. `clang -O2 -fuse-ld=lld -o build/installer/lcs-data.exe packaging/windows/lcs_data.c`
-2. `iscc packaging/windows/lcs.iss` (Inno Setup 6). This writes `build/installer/LCS-PC-Setup.exe`.
+2. `iscc packaging/windows/lcs.iss` (Inno Setup 6). This writes `build/installer/GTA-LCS-<version>-Windows-x64.exe`.
 
 ## Unattended install and tests
 
 ```
-LCS-PC-Setup.exe /VERYSILENT /CURRENTUSER /DIR="C:\Games\LCS" /APKS="C:\path\to\apks"
+GTA-LCS-<version>-Windows-x64.exe /VERYSILENT /CURRENTUSER /DIR="C:\Games\LCS" /APKS="C:\path\to\apks"
 ```
 
 ## Install layout
