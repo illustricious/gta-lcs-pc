@@ -31,7 +31,6 @@ FAKE(42cff8, fx_note(c->x[0]); fx_note(W(1)); fx_note(W(2));)                /* 
 FAKE(45cc5c, fx_note(c->x[0]);)                                              /* ClearWeaponTarget */
 FAKE(44d724, fx_note(c->x[0]);)                                              /* ClearPointGunAt */
 FAKE(327eb0, fx_note(c->x[0]);)                                              /* ClearPlayerWeaponMode */
-FAKE(51477c, )                                                               /* ClearCrossHair */
 FAKE(469fd8, fx_note(c->x[0]);)                                              /* AddRef */
 FAKE(469ff0, fx_note(c->x[0]);)                                              /* RemoveRef */
 FAKE(4c3974, fx_note(c->x[0]);)                                              /* CText::CText */
@@ -94,6 +93,7 @@ void porttest_darkel(CPU *c) {
     M32(VAR(0x7f8fa0)) = model_count;
     for (int i = 0; i < 16; i++) model_ptrs[i] = AT(models[i]);
     M64(VAR(0x7f8fb0)) = AT(model_ptrs);
+    keep(G_BASE + 0x9ce9a0, 0x40);
     on = 1;
     for (int it = 0; it < 6000; it++) {
         for (int i = 0; i < COUNT_OF(vars); i++) fx_noise(VAR(vars[i].slot), vars[i].n);
@@ -134,6 +134,8 @@ void porttest_darkel(CPU *c) {
         for (int i = 0; i < COUNT_OF(vars); i++) fx_watch(VAR(vars[i].slot), vars[i].n);
         for (int i = 0; i < 5; i++) fx_watch(counters[i], 4);
         fx_watch(AT(ped), sizeof ped);
+        fx_noise(G_BASE + 0x9ce9a0, 0x30);
+        fx_watch(G_BASE + 0x9ce9a0, 0x30); /* the cross hair state ClearCrossHair writes */
 
         uint32_t weapon = a_weapon(), time = fx_rnd(8) == 0 ? (uint32_t)rand() * 3u : fx_rnd(200000);
         FX_ARGS(0, 0, 0, 0);

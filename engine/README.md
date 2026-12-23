@@ -501,3 +501,19 @@ The port tests are in `game/porttest_darkel.c`. Intel Mac, 23 Dec 2026: 0 mismat
 port tests, 7,801,966 without them. Values broken on purpose in `darkel.rs` showed up as mismatches. Limits: the
 multiplayer frenzy is only tested with a text lookup that succeeds; no rampage has been played. Linux and Windows builds
 and `engine/prebuilt` were not rebuilt.
+
+### CWeaponEffects, CProjectileInfo, CGameLogic and CPlayerInfo (`weapon_effects.rs`, `projectile.rs`, `gamelogic.rs`, `playerinfo.rs`)
+
+52 functions: the target marker, projectiles (create, remove, range query), the clock and the taxi short cut with its
+save block, and the player's record (save and load, wasted and busted, the search for a car to take). Not ported:
+
+- `CWeaponEffects::Render` and `DrawBoxCrossHair`
+- `CProjectileInfo::AddProjectile` and `Update`
+- `CGameLogic::Update`, `UpdateShortCut` and the two `RestorePlayerStuffDuringResurrection` functions
+- `CPlayerInfo::Process` and `MakePlayerSafe`
+
+The port tests are in `game/porttest_batch1.c`. Intel Mac, 23 Dec 2026: 0 mismatches, 14,277,715 verified calls with the
+port tests, 7,889,072 without them. Values broken on purpose in each of the four files showed up as mismatches. Limits:
+`CPickups::PassTime` and `CTimer::Update` run for real under `PassTime` and `SortOutStreamingAndMemory`, so their effects
+are not compared; `ClearScanCodes` on a wrapped scan code is not tested; dying, rockets and the taxi short cut have not
+been played. Linux and Windows builds and `engine/prebuilt` were not rebuilt.

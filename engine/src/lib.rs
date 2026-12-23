@@ -85,6 +85,10 @@ mod restart; // CRestart
 mod trafficlights; // CTrafficLights
 mod cullzones; // CCullZones
 mod darkel; // CDarkel
+mod weapon_effects; // CWeaponEffects
+mod projectile; // CProjectileInfo
+mod gamelogic; // CGameLogic
+mod playerinfo; // CPlayerInfo
 mod wanted; // CWanted
 mod weather; // CWeather
 pub mod verify;
