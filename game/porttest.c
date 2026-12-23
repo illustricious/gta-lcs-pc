@@ -1275,6 +1275,7 @@ void porttest_path(CPU *c);
 void porttest_model(CPU *c);
 void porttest_game(CPU *c);
 void porttest_small(CPU *c);
+void porttest_darkel(CPU *c);
 
 void port_test(CPU *c) {
     static int done, waited;
@@ -1300,6 +1301,7 @@ void port_test(CPU *c) {
     porttest_model(c);
     porttest_game(c);
     porttest_small(c);
+    porttest_darkel(c);
     for (int i = 0; i < 4000; i++) {
         memset(nodes, 0, sizeof nodes);
         fill_assoc(assoc, hier);

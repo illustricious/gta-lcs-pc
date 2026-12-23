@@ -5,9 +5,9 @@ Status on 23 December 2026. The numbers come from `tools/rust_progress.py`; the 
 
 | | Rewritten | Total |
 | --- | --- | --- |
-| Game logic functions (`C*` / `c*` classes) | 894 (19.5%) | 4,588 |
-| Game logic instructions | 50,073 (9.2%) | 543,463 |
-| All named functions (RenderWare and libraries included) | 921 (7.2%) | 12,760 |
+| Game logic functions (`C*` / `c*` classes) | 908 (19.8%) | 4,588 |
+| Game logic instructions | 51,011 (9.4%) | 543,463 |
+| All named functions (RenderWare and libraries included) | 935 (7.3%) | 12,760 |
 
 The instruction share is the better measure of the work left: most ported functions so far are the small ones.
 
@@ -18,11 +18,11 @@ machine code left. It gets there in four stages, and the game stays playable aft
 
 ## Stage 1: game logic, function by function (in progress)
 
-3,694 functions are left. Each batch is a set of whole classes, so that their tests can share fake objects.
+3,680 functions are left. Each batch is a set of whole classes, so that their tests can share fake objects.
 
 | Batch | Classes | Functions left | Why here |
 | --- | --- | --- | --- |
-| 1. Small gameplay systems | CPlayerInfo, CGameLogic, CDarkel, CRestart, CWeapon, CProjectileInfo, CWeaponEffects, CAccidentManager, CTrafficLights, CStateTracker, CPacManPickups, rest of CRadar and CStats | about 220 | Few dependencies, easy to see in game |
+| 1. Small gameplay systems | CPlayerInfo, CGameLogic, CDarkel (all but the two draw functions done), CRestart, CWeapon, CProjectileInfo, CWeaponEffects, CAccidentManager, CTrafficLights, CStateTracker, CPacManPickups, rest of CRadar and CStats | about 220 | Few dependencies, easy to see in game |
 | 2. World and streaming | CWorld, CEntity, CPhysical, CObject, CPopulation, CStreaming, cWorldStream, CFileLoader, model infos | about 600 | Everything else stands on these |
 | 3. Vehicles | CVehicle, CAutomobile, CBike, CBoat, CHeli, CPlane, CTrain, CCarCtrl, CCarAI | about 360 | Physics is already in Rust |
 | 4. Peds | CPed, CPlayerPed, CCopPed and the other ped classes, attractors, gangs | about 510 | The largest single area |

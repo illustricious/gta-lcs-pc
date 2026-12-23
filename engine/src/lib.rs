@@ -84,6 +84,7 @@ mod pacman; // CPacManPickups
 mod restart; // CRestart
 mod trafficlights; // CTrafficLights
 mod cullzones; // CCullZones
+mod darkel; // CDarkel
 mod wanted; // CWanted
 mod weather; // CWeather
 pub mod verify;

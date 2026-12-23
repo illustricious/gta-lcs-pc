@@ -491,3 +491,13 @@ Not ported: `CTrafficLights::ScanForLightsOnMap` and `DisplayActualLight`.
 
 The port tests are in `game/porttest_small.c`. Intel Mac, 23 Dec 2026: 0 mismatches, 13,924,692 verified calls with the
 port tests. Not run for this batch: verification without the port tests, plain runs, Linux and Windows builds.
+
+### CDarkel (`darkel.rs`)
+
+14 functions: kill frenzy start, update, kill and car counting, the weapon swap at the end. Not ported:
+`CDarkel::DrawMessages` and `DrawTimer` (they print through `CFont::PrintString`, which the host menu hooks).
+
+The port tests are in `game/porttest_darkel.c`. Intel Mac, 23 Dec 2026: 0 mismatches, 14,084,075 verified calls with the
+port tests, 7,801,966 without them. Values broken on purpose in `darkel.rs` showed up as mismatches. Limits: the
+multiplayer frenzy is only tested with a text lookup that succeeds; no rampage has been played. Linux and Windows builds
+and `engine/prebuilt` were not rebuilt.

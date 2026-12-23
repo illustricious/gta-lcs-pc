@@ -43,7 +43,9 @@ static uint8_t cops[10][0x1000], wanted[0x300], focus[0x60], handling[0x100], cy
 static uint64_t fake_vehicle;
 
 /* ---- recorders ------------------------------------------------------------------------------------------------ */
+int porttest_darkel_fake(uint32_t addr, CPU *c);
 int porttest_game_fake(uint32_t addr, CPU *c) {
+    if (porttest_darkel_fake(addr, c)) return 1;
     if (!on || !fx.on) return 0;
     switch (addr) {
     case 0x354114: fx_note(addr); c->x[0] = fake_vehicle; return 1;
