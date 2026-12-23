@@ -65,3 +65,8 @@ pub unsafe fn w64(a: u64, v: u64) {
 pub unsafe fn got(slot: u64) -> u64 {
     r64(G + slot)
 }
+
+#[inline]
+pub unsafe fn wf32(a: u64, v: f32) {
+    w32(a, v.to_bits());
+}

@@ -1,43 +1,50 @@
-# GTA: Liberty City Stories PC (static recompilation)
+# GTA: Liberty City Stories PC (static recompilation + Rust rewrite)
 
-A native Windows x64 port of **GTA: Liberty City Stories for Android (2.4.379)**. It starts as a static recompilation and is being rewritten in Rust, one function at a time:
+A native x86_64 port of **GTA: Liberty City Stories for Android (2.4.379)** for Windows, Linux and Intel Macs. It starts as a static recompilation and is being rewritten in Rust, one function at a time:
 
 - The game's own ARM64 libraries (`libGame.so`, `libopenal.so`, `libVendor_mpg123.so`) are translated to C and compiled for x64. There is no emulator or interpreter.
 - Functions are then replaced by Rust in `engine/`. Whatever is not rewritten yet still runs as the original code.
-- The operating-system services are written for Windows: files, threads, JNI, window, OpenGL ES, audio and input.
+- The operating-system services (files, threads, JNI, window, graphics, audio and input) are provided by a host runtime.
 
-## Versions
+**This repository contains no game code and no game data.** You need your own copy of the Android game. The installer copies the data from your copy and recompiles its code on your computer.
+
+## Platforms
+
+| Platform | How to install | State |
+| --- | --- | --- |
+| Windows 10/11 x64 | `LCS-PC-Setup.exe` from [Releases](../../releases), see [Install](#install-windows) | The releases are played; `main` has not been rebuilt on Windows since the latest ports |
+| Linux x86_64 | [packaging/linux](packaging/linux/README.md) | Tested on Ubuntu 24.04; not rebuilt since the latest ports |
+| macOS (Intel, AVX2) | [packaging/macos](packaging/macos/README.md) | Own Metal renderer written in Rust ([metal/](metal/)); where current development happens |
+
+## Releases
 
 | Release | What it is |
 | --- | --- |
 | **v0.1.0** (stable) | The pure static recompilation: every game function is the original code translated to C. It runs smoothly; take it if you want the plain original code. |
 | **v0.3.0** (experimental, default download) | v0.2.x plus detailed buildings farther away (optional), loose-file mods, a single merged APK install and more Rust ports. |
-| **v0.2.x** (experimental) | The same port plus an **engine reimplementation in progress**: some engine functions are rewritten in Rust (`engine`), currently CTimeCycle, the radar, CPad action getters and CCamera queries (about 1.6% of the game functions, see [PROGRESS.md](PROGRESS.md)). Each Rust function is checked bit for bit against the original (`LCS_RS_VERIFY=1`). It also adds the two-pane menu, per-action key bindings, a field-of-view setting and draw distance for building meshes. Expect rough edges. |
-
-**This repository contains no game code and no game data.** You need your own copy of the Android game. The installer copies the data from your copy and recompiles its code on your PC.
+| **v0.2.x** (experimental) | The same port with the first engine functions in Rust, the two-pane menu, per-action key bindings, a field-of-view setting and draw distance for building meshes. |
 
 ## Rewrite to Rust
 
-The long-term goal is an engine of our own, so that less and less of the translated original is needed.
+The long-term goal is an engine of our own that needs none of the translated original.
 
-**Where `main` is now** (details in [engine/README.md](engine/README.md)):
+**Where `main` is now** (23 December 2026):
 
 | | Rewritten | Total |
 | --- | --- | --- |
-| Game logic functions | 291 (6.3%) | 4,588 |
-| All named functions (including RenderWare and libraries) | 318 (2.5%) | 12,760 |
+| Game logic functions | 894 (19.5%) | 4,588 |
+| All named functions (including RenderWare and libraries) | 921 (7.2%) | 12,760 |
 
-Recent ports: `CPhysical` collision and friction, the surface table, and the first `CCarCtrl` driving functions. The full list is in [PROGRESS.md](PROGRESS.md).
+Already in Rust, among others: physics and collision, water, path finding, pickups and ferries, model and collision stores, weather, wanted level, vehicle damage, cull zones, radar, stats, garages, the audio manager, pad input and parts of peds, vehicles and the camera. The list is in [PROGRESS.md](PROGRESS.md), details and limits in [engine/README.md](engine/README.md).
 
 **How a function gets replaced.** Its address goes into `game/patches.toml`, the translated original is renamed `_orig`, and the Rust version takes its name. It is checked against the original by running both (`LCS_RS_VERIFY=1`) and by random-input tests that are themselves checked with deliberate mistakes.
 
-**Roadmap**
+**The plan** ([docs/REWRITE.md](docs/REWRITE.md)):
 
-1. Physics: the sector-list collision functions, then line and ground tests.
-2. The rest of the game logic: peds, vehicles, world, camera, scripts.
-3. Separate the engine from guest memory: a pure Rust core with its own types, plus an adapter to the original layout.
-4. The renderer and other library code, last.
-5. Other platforms: Linux (deb, rpm, Flatpak), macOS (Intel and Apple Silicon) and FreeBSD. The platform layer has started (`runtime/platform/`) and there is a Linux x86_64 build with an installer ([packaging/linux](packaging/linux/README.md)), tested on Ubuntu 24.04. There is also an Intel Mac build with its own Metal renderer ([metal/](metal/), Rust) and a double-click installer ([packaging/macos](packaging/macos/README.md), [docs/MACOS.md](docs/MACOS.md)).
+1. Finish the game logic in batches of classes: small gameplay systems, world and streaming, vehicles, peds, scripts, then camera, audio, effects and menus.
+2. Give finished subsystems their own Rust types instead of the original memory layout.
+3. Rewrite what surrounds the game: RenderWare, renderer, audio, platform layer.
+4. Drop the translator, so the installer only imports game data.
 
 Even with everything rewritten, you still need your own copy of the game: models, textures, audio and mission scripts come from it.
 
@@ -47,11 +54,12 @@ Even with everything rewritten, you still need your own copy of the game: models
 | --- | --- |
 | `translator/` | ARM64 to C translator, no game knowledge |
 | `runtime/` | Android-on-host runtime; `platform/` holds the OS calls |
-| `game/` | Host code tied to the 2.4.379 binary, and `patches.toml` |
+| `game/` | Host code tied to the 2.4.379 binary, `patches.toml` and the port tests |
 | `engine/` | The Rust rewrite |
+| `metal/` | The Metal renderer for macOS |
 | `tools/`, `packaging/`, `docs/` | Analysis and asset tools, installer, documents |
 
-## Install
+## Install (Windows)
 
 1. Download `LCS-PC-Setup.exe` from [Releases](../../releases).
 2. Pick an install folder, then where the game data comes from:
@@ -183,7 +191,9 @@ The output is `build/lcs.exe`. The installer is described in [packaging/windows/
 | [HANDOVER.md](HANDOVER.md) | Technical status and how the port works |
 | [docs/PIPELINE.md](docs/PIPELINE.md) | The recompilation pipeline |
 | [docs/SETTINGS.md](docs/SETTINGS.md) | Settings, the host menu and engine notes |
-| [docs/PLAN.md](docs/PLAN.md) | Roadmap |
+| [docs/REWRITE.md](docs/REWRITE.md) | Plan for the Rust rewrite |
+| [docs/PLAN.md](docs/PLAN.md) | Feature roadmap (menu, graphics, stability) |
+| [docs/MACOS.md](docs/MACOS.md) | Notes on the macOS port |
 | [STARTUP.md](STARTUP.md) | The Android startup sequence |
 
 ## Mods (prototype)

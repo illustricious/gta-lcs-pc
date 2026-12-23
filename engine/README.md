@@ -484,3 +484,10 @@ The port tests are in `game/porttest_game.c`. Intel Mac, 23 Dec 2026: 0 mismatch
 port tests, 7,690,227 without them. A value changed on purpose in `cullzones.rs`, `wanted.rs` and `weather.rs` showed up
 as mismatches. Not checked: Linux and Windows builds, what the screen shows while playing, and `engine/prebuilt` (not
 rebuilt).
+
+### CAccidentManager, CRestart, CPacManPickups and CTrafficLights (`accident.rs`, `restart.rs`, `pacman.rs`, `trafficlights.rs`)
+
+Not ported: `CTrafficLights::ScanForLightsOnMap` and `DisplayActualLight`.
+
+The port tests are in `game/porttest_small.c`. Intel Mac, 23 Dec 2026: 0 mismatches, 13,924,692 verified calls with the
+port tests. Not run for this batch: verification without the port tests, plain runs, Linux and Windows builds.

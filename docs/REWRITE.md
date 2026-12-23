@@ -1,0 +1,70 @@
+# Rewriting the game's source in Rust
+
+Status on 23 December 2026. The numbers come from `tools/rust_progress.py`; the full list of ported functions is in
+[PROGRESS.md](../PROGRESS.md).
+
+| | Rewritten | Total |
+| --- | --- | --- |
+| Game logic functions (`C*` / `c*` classes) | 894 (19.5%) | 4,588 |
+| Game logic instructions | 50,073 (9.2%) | 543,463 |
+| All named functions (RenderWare and libraries included) | 921 (7.2%) | 12,760 |
+
+The instruction share is the better measure of the work left: most ported functions so far are the small ones.
+
+## The goal
+
+An engine written from readable Rust source that runs the data of your own copy of the game, with no translated
+machine code left. It gets there in four stages, and the game stays playable after every step.
+
+## Stage 1: game logic, function by function (in progress)
+
+3,694 functions are left. Each batch is a set of whole classes, so that their tests can share fake objects.
+
+| Batch | Classes | Functions left | Why here |
+| --- | --- | --- | --- |
+| 1. Small gameplay systems | CPlayerInfo, CGameLogic, CDarkel, CRestart, CWeapon, CProjectileInfo, CWeaponEffects, CAccidentManager, CTrafficLights, CStateTracker, CPacManPickups, rest of CRadar and CStats | about 220 | Few dependencies, easy to see in game |
+| 2. World and streaming | CWorld, CEntity, CPhysical, CObject, CPopulation, CStreaming, cWorldStream, CFileLoader, model infos | about 600 | Everything else stands on these |
+| 3. Vehicles | CVehicle, CAutomobile, CBike, CBoat, CHeli, CPlane, CTrain, CCarCtrl, CCarAI | about 360 | Physics is already in Rust |
+| 4. Peds | CPed, CPlayerPed, CCopPed and the other ped classes, attractors, gangs | about 510 | The largest single area |
+| 5. Scripts and missions | CTheScripts, CRunningScript, CMessages, CCutsceneMgr, CGarage(s) | about 300 | Few functions, but 63,000 instructions: the script interpreter is huge |
+| 6. Camera, audio, effects, menus | CCamera, CCam, cAudioManager, renderer-side classes, CMenuManager, saves and the rest | about 1,700 | Mostly visible or audible: checked by eye as well |
+
+### How a batch is done
+
+1. Disassemble the classes and write the Rust ports, keeping the original memory layout.
+2. Register each address in `game/patches.toml`; the translated original stays as `G_<address>_orig`.
+3. Write random tests in `game/porttest_*.c` that run original and port on the same memory, with callees replaced by
+   recorders.
+4. Break a value on purpose and check that the test reports it. A test that stays silent proves nothing.
+5. Run with `LCS_RS_VERIFY=1` and `LCS_PORT_TEST=1`, then normal runs.
+6. Play it. Scripted runs do not walk or drive.
+
+### Known gaps
+
+- Functions skipped in ported classes are listed in [engine/README.md](../engine/README.md).
+- Nobody has played the latest ports at length.
+- Linux and Windows have not been rebuilt for the latest ports, and `engine/prebuilt` (used by the Windows installer
+  when cargo is missing) is out of date.
+
+## Stage 2: the engine's own types
+
+Today the Rust code reads and writes the original memory layout through raw addresses. Once a subsystem is fully in
+Rust, its data moves into Rust structs, with an adapter for the parts that are not ported yet. Order: math and
+containers, then world and entities, then vehicles and peds, then scripts.
+
+Done when: the subsystem has no raw offsets and builds without the translated code.
+
+## Stage 3: everything around the game
+
+RenderWare and `librsl`, the renderer, audio decoding, file formats and the platform layer become Rust crates.
+`metal/` (the Metal renderer on macOS) is the first piece of this.
+
+## Stage 4: drop the translator
+
+`translator/` and the recompile step disappear, and the installer only imports game data. Models, textures, audio and
+mission scripts still come from your own copy of the game.
+
+## Not planned now
+
+- Console versions.
+- Apple Silicon: the translated code and the Rust engine target x86_64 (`-march=haswell`) today.

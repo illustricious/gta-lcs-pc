@@ -78,7 +78,11 @@ mod ferry; // CFerry
 mod colstore; // CColStore
 mod texlist; // CTexListStore
 mod modelinfo; // CModelInfo
+mod accident; // CAccidentManager
 mod damage; // CDamageManager
+mod pacman; // CPacManPickups
+mod restart; // CRestart
+mod trafficlights; // CTrafficLights
 mod cullzones; // CCullZones
 mod wanted; // CWanted
 mod weather; // CWeather
