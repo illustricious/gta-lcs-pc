@@ -10,18 +10,21 @@ mkdir -p "$stage/source" build/installer
 git ls-files -co --exclude-standard -- build.py engine game metal runtime translator tools packaging README.md docs \
     | grep -v -e '^engine/prebuilt/' -e '\.apkm\{0,1\}$' -e '\.obb$' -e '\.so$' \
     | tar -c -T - | tar -x -C "$stage/source"
-cp packaging/macos/Install.command "$stage/Install GTA LCS.command"
-chmod +x "$stage/Install GTA LCS.command"
+app="$stage/Install GTA LCS.app"
+osacompile -o "$app" packaging/macos/Install.applescript
+mv "$stage/source" "$app/Contents/Resources/source"
+cp packaging/macos/installer.sh "$app/Contents/Resources/installer.sh"
+codesign --force --deep --sign - "$app" # ad-hoc: without it the added files make macOS call the app damaged
 cat >"$stage/READ ME.txt" <<'TXT'
 GTA: Liberty City Stories PC, macOS installer (Intel Macs with AVX2, macOS 12 or newer)
 
-Double-click "Install GTA LCS.command" and choose where your own copy of the game comes from: an Android phone
+Open "Install GTA LCS" and choose where your own copy of the game comes from: an Android phone
 over USB, an .apkm bundle, one merged .apk, or a folder with split APKs.
 
-The installer is not signed. If macOS refuses to open it: right-click it and choose Open, or go to
+The installer is not signed. If macOS refuses to open it: go to
 System Settings > Privacy & Security and click "Open Anyway".
 
-No game data is included. Uninstall: bash source/packaging/linux/install.sh --uninstall
+No game data is included. To uninstall, delete ~/.local/share/lcs and "GTA Liberty City Stories" in ~/Applications.
 TXT
 out=build/installer/GTA-LCS-$version-macOS-Intel.dmg
 rm -f "$out"

@@ -153,6 +153,11 @@ export PKG_CONFIG_PATH=${PKG_CONFIG_PATH:-}
 # macOS without a Homebrew SDL3: the official framework, plus a stand-in for the one pkg-config call build.py makes
 if [ "$OS" = Darwin ] && ! { command -v pkg-config >/dev/null && pkg-config --exists sdl3; }; then
     SDLDIR=$PREFIX/sdl3mac
+    if [ ! -f "$SDLDIR/SDL3.framework/SDL3" ]; then # an SDL3 framework the player already has
+        for d in "$HOME/Library/Frameworks" /Library/Frameworks; do
+            [ ! -f "$d/SDL3.framework/SDL3" ] || SDLDIR=$d
+        done
+    fi
     if [ ! -f "$SDLDIR/SDL3.framework/SDL3" ]; then
         say "Fetching SDL3 ($SDL_MAC_DMG)"
         ask "Download SDL3 (28 MB) from github.com/libsdl-org?" || die "SDL3 is needed (or: brew install sdl3 pkg-config)"
@@ -165,8 +170,8 @@ if [ "$OS" = Darwin ] && ! { command -v pkg-config >/dev/null && pkg-config --ex
         hdiutil detach -quiet "$tmp/mnt"
         rm -rf "$tmp"
     fi
-    mkdir -p "$SDLDIR/include" "$PREFIX/bin"
-    ln -sfn "$SDLDIR/SDL3.framework/Headers" "$SDLDIR/include/SDL3"
+    mkdir -p "$PREFIX/sdl3mac/include" "$PREFIX/bin"
+    ln -sfn "$SDLDIR/SDL3.framework/Headers" "$PREFIX/sdl3mac/include/SDL3"
     cat >"$PREFIX/bin/pkg-config" <<SHIM
 #!/bin/sh
 case "\$1" in
@@ -176,7 +181,7 @@ case "\$1" in
 esac
 SHIM
     chmod +x "$PREFIX/bin/pkg-config"
-    export PATH="$PREFIX/bin:$PATH" CPATH="$SDLDIR/include:${CPATH:-}"
+    export PATH="$PREFIX/bin:$PATH" CPATH="$PREFIX/sdl3mac/include:${CPATH:-}"
     case $SDLDIR in *" "*) die "the install folder must not contain spaces: $PREFIX" ;; esac
 fi
 
@@ -195,9 +200,9 @@ done
 pkg-config --exists sdl3 || die "SDL3 not found by pkg-config"
 echo "SDL3 $(pkg-config --modversion sdl3)"
 
-# cargo builds the Rust engine; without it engine/prebuilt/x86_64-unknown-linux-gnu is used
+# cargo builds the Rust engine. engine/prebuilt is older than the hooks in game/patches.toml and no longer links.
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
-if ! command -v cargo >/dev/null && { [ "$OS" = Darwin ] || [ ! -f "$ROOT/engine/prebuilt/x86_64-unknown-linux-gnu/liblcs_engine.a" ]; }; then
+if ! command -v cargo >/dev/null; then
     echo "Rust (cargo) is needed for the engine (and on macOS for the Metal renderer)."
     ask "Install Rust with rustup (to ~/.cargo, no sudo)?" || die "install Rust: https://rustup.rs"
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal

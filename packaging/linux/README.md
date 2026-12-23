@@ -20,7 +20,7 @@ Options: `--prefix DIR` (default `~/.local/share/lcs`), `--obb FILE` (old `main.
 
 1. **Build tools.** With apt it lists the missing packages (compiler, SDL3 build dependencies, ...) and installs them with `sudo apt-get`
    after asking. SDL3 is not packaged for Ubuntu 24.04: if `pkg-config sdl3` fails it builds `release-3.4.18` into `<prefix>/sdl3`
-   (no sudo). Without cargo it offers rustup (into `~/.cargo`). capstone 5.0.6 and pyelftools 0.32 come as wheels from PyPI, checked
+   (no sudo). Without cargo it offers rustup (into `~/.cargo`): the engine is built from source. capstone 5.0.6 and pyelftools 0.32 come as wheels from PyPI, checked
    against pinned SHA-256 values, into `<prefix>/.pydeps`.
 2. **Data.** `lcs_data.py` (Python standard library only) takes the APKs from the folder, the merged APK or the phone, and unpacks
    `assets/`, the three arm64 libraries and the launcher icons into `<prefix>/data`. Member names are checked (no `..`, no symlinks).
