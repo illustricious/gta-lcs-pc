@@ -78,6 +78,10 @@ mod ferry; // CFerry
 mod colstore; // CColStore
 mod texlist; // CTexListStore
 mod modelinfo; // CModelInfo
+mod damage; // CDamageManager
+mod cullzones; // CCullZones
+mod wanted; // CWanted
+mod weather; // CWeather
 pub mod verify;
 mod wheel;
 

@@ -847,9 +847,11 @@ static void fx_bytes(uint64_t at, int n) {
     fx_note(h);
 }
 static void fx_text(uint64_t at) { fx_bytes(at, (int)strlen((const char *)at)); }
+int porttest_game_fake(uint32_t addr, CPU *c); /* game/porttest_game.c: answers callees it shares with this file */
 #define FAKE(addr, ...) \
     extern void G_##addr##_orig(CPU *c); \
     void G_##addr(CPU *c) { \
+        if (porttest_game_fake(0x##addr, c)) return; \
         if (!fx.on) { G_##addr##_orig(c); return; } \
         fx_note(0x##addr); \
         __VA_ARGS__ \
@@ -1271,6 +1273,7 @@ static void test_zone_tree(CPU *c) {
 void porttest_collision(CPU *c);
 void porttest_path(CPU *c);
 void porttest_model(CPU *c);
+void porttest_game(CPU *c);
 
 void port_test(CPU *c) {
     static int done, waited;
@@ -1294,6 +1297,7 @@ void port_test(CPU *c) {
     porttest_collision(c);
     porttest_path(c);
     porttest_model(c);
+    porttest_game(c);
     for (int i = 0; i < 4000; i++) {
         memset(nodes, 0, sizeof nodes);
         fill_assoc(assoc, hier);

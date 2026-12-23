@@ -475,3 +475,12 @@ the port tests, 7,587,281 without them. Limits:
 - `CrossProduct` treats any NaN as equal to any NaN under verification (the sign bit depends on the compiler's FMA
   operand order).
 - Not checked: Linux and Windows builds, what the screen shows while playing, and `engine/prebuilt` (not rebuilt).
+
+### CDamageManager, CCullZones, CWanted and CWeather (`damage.rs`, `cullzones.rs`, `wanted.rs`, `weather.rs`)
+
+73 functions. Not ported: `CWeather::RenderRainStreaks`.
+
+The port tests are in `game/porttest_game.c`. Intel Mac, 23 Dec 2026: 0 mismatches, 13,599,389 verified calls with the
+port tests, 7,690,227 without them. A value changed on purpose in `cullzones.rs`, `wanted.rs` and `weather.rs` showed up
+as mismatches. Not checked: Linux and Windows builds, what the screen shows while playing, and `engine/prebuilt` (not
+rebuilt).

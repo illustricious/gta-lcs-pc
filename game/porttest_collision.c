@@ -106,8 +106,6 @@ FAKE(517334, fx_note(W(0)); fx_note(c->x[1]); fx_note(W(2));)    /* Draw3DIndexe
 FAKE(5175fc, fx_note(W(0));)                                     /* Draw3DPrimitive */
 FAKE(517314, )                                                   /* Draw3DEnd */
 FAKE(4e6acc, )                                                   /* CBoat::FillBoatList */
-FAKE(4b8a04, c->x[0] = fx_next() % 5 == 0;)                      /* CCullZones::CamNoRain */
-FAKE(4b8a18, c->x[0] = fx_next() % 5 == 0;)                      /* CCullZones::PlayerNoRain */
 FAKE(48bcc8, /* CParticle::AddParticle */
      fx_note(W(0)); fx_bytes(c->x[1], 16); fx_bytes(c->x[2], 16); fx_note(c->x[3]); fx_note(SB(0));
      for (int i = 4; i < 8; i++) fx_note(W(i));)
@@ -532,6 +530,9 @@ static void inst_make(void) {
 static void weather(void) {
     M32(VAR(0x7f9208)) = fx_rnd(2) ? fx_rnd(1u << 30) : fx_rnd(5000);
     MF32(VAR(0x7fc810)) = fx_anyf(0.0f, 2.0f);
+    /* CCullZones::CamNoRain and PlayerNoRain: bit 3 of the camera's and the player's zone flags, set 1 time in 5 */
+    M32(VAR(0x7fc8c0)) = fx_rnd(5) == 0 ? 8 : 0;
+    M32(VAR(0x7fc8b8)) = fx_rnd(5) == 0 ? 8 : 0;
 }
 
 static void water_queries(CPU *c) {
