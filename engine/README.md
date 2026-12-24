@@ -581,3 +581,11 @@ channel flushing, unused model and building removal, the initial loads and the s
 `game/porttest_stream.c` (random records and lists, callees recorded; five deliberate mistakes were all reported).
 `RequestModel` hands over to the original while the world stream object does not exist yet. Four ports are also
 recorded by older tests through `porttest_faked()`.
+
+## CStreaming: eviction and loaded vehicles
+
+29 more functions in `streaming.rs`: what is still wanted by requested models, the least used and unused model and
+texture list removal, the ring of 20 loaded vehicles, `RequestAllModels`, and the functions that are empty in this
+build. Tested by `game/porttest_stream.c`; seven deliberate mistakes were all reported (one only after the fake
+`RemoveModel` learned that removing a model can free another). Not ported: `RegisterInstance` and the other
+register functions that the older tests replace.

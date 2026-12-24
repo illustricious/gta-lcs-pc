@@ -9,11 +9,21 @@ static uint8_t before[0x80000], first[0x80000], second[0x80000];
 static size_t total;
 
 uint32_t porttest_real;
+uint64_t porttest_releases; /* reference count that such a removal drops to 0 */
+uint64_t porttest_streaming; /* when set, a faked RemoveModel also takes the record off the loaded list */
 int porttest_faked(uint32_t address, CPU *c) {
     if (!fx.on || address == porttest_real) return 0;
     fx_note(address);
     if (address == 0x4a981c || address == 0x4ad86c) fx_note((uint32_t)c->x[0]);
     if (address == 0x4aa318) fx_note((uint32_t)c->x[0]), fx_note((uint32_t)c->x[1]);
+    if (address == 0x4abb78) fx_note((uint32_t)c->x[0]), c->x[0] = fx_next() % 2; /* AreAnimsUsedByRequestedModels */
+    if (address == 0x4abda8) c->x[0] = fx_next() % 2;                             /* RemoveLoadedVehicle */
+    if (address == 0x4a981c && porttest_streaming) {
+        uint64_t record = porttest_streaming + (uint32_t)c->x[0] * 0x20ull, next = M64(record + 8), prev = M64(record + 0x10);
+        if (next) M64(next + 8) = prev, M64(prev) = next, M64(record + 8) = 0, M64(record + 0x10) = 0;
+        M8(record + 0x18) = 0;
+        if (porttest_releases) M16(porttest_releases) = 0; /* removing one model can free another */
+    }
     return 1;
 }
 void fx_note(uint64_t v) { if (fx.n < 4096) fx.log[fx.n++] = v; }

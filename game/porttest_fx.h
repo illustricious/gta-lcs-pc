@@ -26,6 +26,7 @@ extern struct fx_state fx;
 /* Ports that other tests replace with a recorder call porttest_faked() first (they cannot be FAKEd: the port owns the
  * symbol). porttest_real names the one under test, which then runs for real. */
 extern uint32_t porttest_real;
+extern uint64_t porttest_streaming, porttest_releases;
 int porttest_faked(uint32_t address, CPU *c);
 
 void fx_note(uint64_t v);                 /* append to the call log */

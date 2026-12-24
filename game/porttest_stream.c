@@ -10,18 +10,24 @@
 FAKE(5253fc, fx_note(W(0));)                                 /* CdStreamSync */
 FAKE(4a9ad0, fx_note(W(0));)                                 /* ProcessLoadingChannel */
 FAKE(4af0e8, fx_note(W(0));)                                 /* RequestModelStream */
-FAKE(4abb78, fx_note(W(0)); c->x[0] = fx_next() % 2;)        /* AreAnimsUsedByRequestedModels */
 FAKE(2ebb5c, fx_note(W(0));)                                 /* CAnimManager::RemoveAnimBlock */
-FAKE(4abda8, )                                               /* RemoveLoadedVehicle */
 FAKE(4ab5e4, fx_note(W(0));)                                 /* RemoveBigBuildings */
 FAKE(4ab6d8, fx_note(W(0));)                                 /* RemoveIslandsNotUsed */
 FAKE(4aafe4, fx_note(W(0));)                                 /* RemoveBuildings */
 FAKE(4af920, fx_note(W(0)); fx_note(c->x[1]); fx_note(W(2));) /* RequestSpecialModel */
+FAKE(3b4ccc, fx_note(W(0)); fx_note(W(1));)                  /* CCarCtrl::RemoveFromLoadedVehicleArray */
+FAKE(3b4c64, fx_note(W(0)); fx_note(W(1)); fx_note(W(2));)   /* CCarCtrl::AddToLoadedVehicleArray */
+FAKE(51f240, fx_note(c->x[0]); fx_note(W(1));)               /* CMemoryHeap::PushMemId */
+FAKE(51f244, fx_note(c->x[0]);)                              /* CMemoryHeap::PopMemId */
+FAKE(4b04ac, )                                               /* PrintRequestList */
 FAKE(3a1420, fx_note(W(1)); fx_note(W(2)); c->x[0] = fx_next() % 4 == 0;) /* cWorldStream::pDynamic */
 
 #define NUM_INFOS 320
 static uint8_t stream[0x30500], infos[NUM_INFOS][0x60], world_stream[0x20], channels[0x50], do_load[0x40];
-static uint8_t tex_entries[4 * 0x20], tex_flags[4], col_entries[16 * 0x38], col_flags[16], buffer[300];
+static uint8_t tex_entries[0x4b0 * 0x20], tex_flags[0x4b0], col_entries[16 * 0x38], col_flags[16], buffer[300];
+static uint8_t anim_blocks[4 * 0x28], entities[3][8 * 0x90], entity_flags[3][8], list_entities[4][0x60];
+static uint64_t anim_manager[2], pools[3][4], pool_ptrs[3], nodes[4][3], list_head, ped_groups_ptr, entity_vtable[16];
+static uint32_t ped_groups[2 * 16];
 static uint64_t stream_ptr, world_ptr, info_ptrs[NUM_INFOS], tex_pool[4], col_pool[4], vtable[16];
 static int32_t num_infos, requested, priority, channel_error, last_deleted;
 static uint32_t size_out;
@@ -37,6 +43,8 @@ static void info_anim(CPU *c) {
     fx_note(c->x[0]);
     c->x[0] = fx_next() % 3 ? fx_next() % 2 : 0xffffffffu;
 }
+
+static void entity_delete(CPU *c) { fx_note(0x40); fx_note(c->x[0]); }
 
 static void link_node(uint64_t head, uint64_t node) {
     uint64_t first = M64(head);
@@ -79,8 +87,40 @@ static void fill(void) {
     channel_error = fx_rnd(2) ? -1 : (int)fx_rnd(3);
     M8(AT(do_load) + 0x3d) = fx_rnd(3) != 0;
     chunk_files = fx_rnd(2), resource_models = fx_rnd(2);
-    last_deleted = fx_rnd(100);
-    memset(tex_entries, 0, sizeof tex_entries), memset(tex_flags, 1, sizeof tex_flags);
+    last_deleted = fx_rnd(20);
+    memset(tex_entries, 0, sizeof tex_entries), memset(tex_flags, 0x80, sizeof tex_flags);
+    for (int i = 0; i < 4; i++) {
+        tex_flags[i] = 1; /* GetNumRefs on a free slot crashes, in the game too */
+        M64(AT(tex_entries) + i * 0x20) = fx_rnd(4) == 0 ? 0 : AT(buffer);
+        M16(AT(tex_entries) + i * 0x20 + 8) = fx_rnd(3) == 0;
+    }
+    for (int i = 0; i < 4; i++) M16(AT(anim_blocks) + i * 0x28 + 0x16) = fx_rnd(3) == 0;
+    /* the ring of loaded vehicles and the ped models of the zone */
+    for (int i = 0; i < 20; i++) M32(s + 0x303f8 + 4 * i) = fx_rnd(5) == 0 ? 0xffffffffu : ids[fx_rnd(12)];
+    if (fx_rnd(8) == 0)
+        for (int i = 0; i < 20; i++) M32(s + 0x303f8 + 4 * i) = ids[fx_rnd(12)];
+    for (int i = 0; i < 16; i++) M8(s + 0x30448 + i) = fx_rnd(3) != 0;
+    M32(s + 0x30458) = fx_rnd(16), M32(s + 0x3045c) = fx_rnd(8);
+    M32(s + 0x30460) = fx_rnd(3) == 0 ? 0xffffffffu : fx_rnd(2);
+    for (int i = 0; i < 32; i++) ped_groups[i] = fx_rnd(3) == 0 ? 0xffffffffu : ids[fx_rnd(12)];
+    for (int i = 0; i < NUM_INFOS; i++) {
+        M8(AT(infos[i]) + 0x69) = fx_rnd(3) == 0 ? 0xff : fx_rnd(4);
+        M16(AT(infos[i]) + 0x6c) = rand();
+    }
+    for (int p = 0; p < 3; p++) {
+        pools[p][0] = AT(entities[p]), pools[p][1] = AT(entity_flags[p]), pools[p][2] = fx_rnd(9);
+        pool_ptrs[p] = AT(pools[p]);
+        for (int i = 0; i < 8; i++) {
+            entity_flags[p][i] = fx_rnd(3) == 0 ? 0x80 : 1;
+            M16(AT(entities[p]) + i * 0x90 + 0x7c) = ids[fx_rnd(12)];
+        }
+    }
+    list_head = 0;
+    for (int i = 0; i < 4; i++) {
+        M64(AT(list_entities[i])) = AT(entity_vtable);
+        M64(AT(list_entities[i]) + 0x58) = fx_rnd(3) == 0 ? 1ull << (fx_rnd(2) ? 31 : 34) : fx_rnd(2) << 30;
+        if (fx_rnd(4) != 0) nodes[i][0] = AT(list_entities[i]), nodes[i][2] = list_head, list_head = AT(nodes[i]);
+    }
     memset(col_entries, 0, sizeof col_entries), memset(col_flags, 1, sizeof col_flags);
     for (int i = 0; i < 16; i++) M8(AT(col_entries) + i * 0x38 + 4) = 1;
     fx_noise(AT(buffer), sizeof buffer);
@@ -101,11 +141,14 @@ static void watch(void) {
 
 void porttest_stream(CPU *c) {
     static const uint32_t slots[] = {0x7f9060, 0x7f9000, 0x7f9a30, 0x7f8fa0, 0x7f8fb0, 0x7fa2f8, 0x7fc5e8, 0x7fc5d0,
-                                     0x7fc5c0, 0x7fc5f8, 0x7fa928, 0x7fc600, 0x7f99d8, 0x7f9988};
+                                     0x7fc5c0, 0x7fc5f8, 0x7fa928, 0x7fc600, 0x7f99d8, 0x7f9988, 0x7f8fc0,
+                                     0x7fa8a8, 0x7f9ee8, 0x7f9ef0, 0x7f9830};
     uint64_t values[COUNT_OF(slots)], old[COUNT_OF(slots)];
     static uint64_t info_table;
     stream_ptr = AT(stream), world_ptr = AT(world_stream), info_table = AT(info_ptrs);
-    tex_pool[0] = AT(tex_entries), tex_pool[1] = AT(tex_flags), tex_pool[2] = 4;
+    tex_pool[0] = AT(tex_entries), tex_pool[1] = AT(tex_flags), tex_pool[2] = 0x4b0;
+    static uint64_t anim_manager_ptr;
+    anim_manager[1] = AT(anim_blocks), anim_manager_ptr = AT(anim_manager), ped_groups_ptr = AT(ped_groups);
     col_pool[0] = AT(col_entries), col_pool[1] = AT(col_flags), col_pool[2] = 16;
     static uint64_t tex_pool_ptr, col_pool_ptr;
     tex_pool_ptr = AT(tex_pool), col_pool_ptr = AT(col_pool);
@@ -113,7 +156,10 @@ void porttest_stream(CPU *c) {
     values[4] = AT(&info_table), values[5] = AT(&requested), values[6] = AT(&priority), values[7] = AT(channels);
     values[8] = AT(&channel_error), values[9] = AT(do_load), values[10] = AT(&resource_models);
     values[11] = AT(&last_deleted), values[12] = AT(&tex_pool_ptr), values[13] = AT(&col_pool_ptr);
+    values[14] = AT(&anim_manager_ptr), values[15] = AT(&ped_groups_ptr);
+    for (int p = 0; p < 3; p++) values[16 + p] = AT(&pool_ptrs[p]);
     for (int i = 0; i < COUNT_OF(slots); i++) old[i] = VAR(slots[i]), VAR(slots[i]) = values[i];
+    entity_vtable[8] = rt_thunk(entity_delete, "stream_entity_delete");
     vtable[3] = rt_thunk(info_remove, "stream_info_remove");
     vtable[9] = rt_thunk(info_anim, "stream_info_anim");
     int before = fx.failures;
@@ -151,7 +197,26 @@ void porttest_stream(CPU *c) {
         if (it % 8 == 0) { /* these two walk thousands of ids */
             RUN(4a6d88, 0, 0, 0, 0);
             RUN(4abd04, 0, 0, 0, 0);
+            RUN(4ada1c, 32, fx_rnd(2), 0, 0);
         }
+        RUN(4abb78, 32, fx_rnd(3) == 0 ? 0xffffffffu : fx_rnd(2), 0, 0);
+        RUN(4abf18, 32, fx_rnd(5), 0, 0);
+        RUN(4abda8, 32, 0, 0, 0);
+        RUN(4ac02c, 32, fx_rnd(3) == 0 ? 0 : rand() & 0x3f, 0, 0);
+        porttest_releases = AT(infos[ids[fx_rnd(12)]]) + 0x3c;
+        porttest_streaming = AT(stream); /* these walk the loaded list and expect removals to take effect */
+        RUN(4aaa70, 0, 0, 0, 0);
+        RUN(4ad6a0, 32, fx_rnd(2), 0, 0);
+        porttest_streaming = porttest_releases = 0;
+        RUN(4ad4a0, 32, 0, 0, 0);
+        RUN(4aec0c, 32, 0, 0, 0);
+        RUN(4ae9f8, 32, ids[fx_rnd(12)], 0, 0);
+        RUN(4aba30, 0, 0, 0, 0);
+        RUN(4a7cbc, 0, AT(&list_head), 0, 0);
+        RUN(4b0c6c, 0, AT(buffer), 0, 0);
+        RUN(4aebf0, 0, 0, 0, 0);
+        RUN(4aec00, 0, 0, 0, 0);
+        RUN(4b04a8, 0, 0, 0, 0);
     }
     porttest_real = 0;
     for (int i = 0; i < COUNT_OF(slots); i++) VAR(slots[i]) = old[i];

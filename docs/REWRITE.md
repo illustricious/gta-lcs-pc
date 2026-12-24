@@ -5,9 +5,9 @@ Status on 24 December 2026. The numbers come from `tools/rust_progress.py`; the 
 
 | | Rewritten | Total |
 | --- | --- | --- |
-| Game logic functions (`C*` / `c*` classes) | 1,158 (25.2%) | 4,588 |
-| Game logic instructions | 62,551 (11.5%) | 543,463 |
-| All named functions (RenderWare and libraries included) | 1,185 (9.3%) | 12,760 |
+| Game logic functions (`C*` / `c*` classes) | 1,186 (25.9%) | 4,588 |
+| Game logic instructions | 63,783 (11.7%) | 543,463 |
+| All named functions (RenderWare and libraries included) | 1,213 (9.5%) | 12,760 |
 
 The instruction share is the better measure of the work left: most ported functions so far are the small ones.
 
@@ -18,7 +18,7 @@ machine code left. It gets there in four stages, and the game stays playable aft
 
 ## Stage 1: game logic, function by function (in progress)
 
-3,430 functions are left. Each batch is a set of whole classes, so that their tests can share fake objects.
+3,402 functions are left. Each batch is a set of whole classes, so that their tests can share fake objects.
 
 | Batch | Classes | Functions left | Why here |
 | --- | --- | --- | --- |
@@ -47,6 +47,8 @@ machine code left. It gets there in four stages, and the game stays playable aft
 - Batch 2 has started with CStreaming requests and removal (`engine/src/streaming.rs`). One of 16 scripted runs with
   these ports crashed in the animation update (`anim2::update`, reading a bad pointer) with one verification mismatch in
   `CMatrix * CVector`; 0 of 10 runs without them did. A play test on Windows was fine; cause unknown.
+- CStreaming eviction (which models and texture lists are thrown out, and the loaded vehicle ring) is ported too:
+  port tests 0 mismatches, 10 verified and 3 plain scripted runs clean on Windows. Not yet played by a person.
 
 ## Stage 2: the engine's own types
 

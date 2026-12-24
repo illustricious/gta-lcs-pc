@@ -39,6 +39,30 @@ const REMOVE_LOADED_VEHICLE: u64 = 0x4abda8;
 const REMOVE_BIG_BUILDINGS: u64 = 0x4ab5e4;
 const REMOVE_ISLANDS: u64 = 0x4ab6d8;
 const REMOVE_BUILDINGS: u64 = 0x4aafe4;
+const TEX_LIST_REFS: u64 = 0x4bbd9c; // CTexListStore::GetNumRefs
+const ANIM_BLOCK_REFS: u64 = 0x2ebda4; // CAnimManager::GetNumRefsToAnimBlock
+const VEHICLE_SLOT: u64 = 0x4aec0c;
+const ADD_VEHICLE: u64 = 0x3b4c64; // CCarCtrl::AddToLoadedVehicleArray(model, class, frequency)
+const DROP_VEHICLE: u64 = 0x3b4ccc; // CCarCtrl::RemoveFromLoadedVehicleArray(model, class)
+const FOR_ALL_ELEMENTS: u64 = 0x51c63c; // RslElementGroupForAllElements
+const PUSH_MEM_ID: u64 = 0x51f240;
+const POP_MEM_ID: u64 = 0x51f244;
+const PRINT_REQUEST_LIST: u64 = 0x4b04ac;
+
+const TEX_LIST_POOL: u64 = 0x7f99d8; // CTexListStore::ms_pTexListPool
+const PED_GROUPS: u64 = 0x7fa8a8; // CPopulation::ms_pPedGroups: 16 model ids per group
+const BUILDING_POOL: u64 = 0x7f9ee8;
+const TREADABLE_POOL: u64 = 0x7f9ef0;
+const DUMMY_POOL: u64 = 0x7f9830;
+const MAIN_HEAP: u64 = 0x7f9858; // gMainHeap
+const UNREGISTER_INSTANCE: u64 = 0x7f9868;
+
+// in the streaming structure, after the lists
+const VEHICLE_SLOTS: u64 = 0x303f8; // 20 loaded vehicle models, -1 free
+const ZONE_MODELS_LOADED: u64 = 0x30448; // one byte per ped group entry
+const NUM_VEHICLES: u64 = 0x30458;
+const NUM_ZONE_MODELS: u64 = 0x3045c;
+const ZONE_GROUP: u64 = 0x30460;
 
 const TEX_LISTS: u32 = 0x1324;
 const NUM_TEX_LISTS: u32 = 0x4b0;
@@ -494,3 +518,394 @@ effect!(G_4afd20, |c, a| {
         }
     }
 });
+
+// ---- what is still wanted --------------------------------------------------------------------------------------------
+
+/// The model ids that are requested or being read, in the order the game looks at them.
+unsafe fn waiting(mut f: impl FnMut(u32) -> bool) -> bool {
+    let mut s = streaming();
+    let mut node = r64(s + REQUEST_HEAD);
+    while node != s + REQUEST_TAIL {
+        let id = (node.wrapping_sub(s).wrapping_sub(8) >> 5) as u32;
+        if id as i32 <= TEX_LISTS as i32 - 1 {
+            if f(id) {
+                return true;
+            }
+            s = streaming();
+        }
+        node = r64(node);
+    }
+    let channel = got(CHANNEL);
+    for first in [channel, channel + 0x28] {
+        let id = r32(first);
+        if id != u32::MAX && id as i32 <= TEX_LISTS as i32 - 1 && f(id) {
+            return true;
+        }
+    }
+    false
+}
+
+/// A requested model uses animation block `block`.
+unsafe fn anims_used(c: *mut Cpu, block: u32) -> bool {
+    let block = block as i32 as i64 as u64;
+    waiting(|id| {
+        let info = model_info(id);
+        call_ptr(c, r64(r64(info) + 0x48), &[info]).0 == block
+    })
+}
+
+/// A requested model uses texture list `list`.
+unsafe fn tex_list_used(list: u32) -> bool {
+    waiting(|id| ri16(model_info(id) + 0x3e) as i32 == list as i32)
+}
+
+// AreAnimsUsedByRequestedModels(block)
+effect!(G_4abb78, |c, a| {
+    if porttest_faked(0x4abb78, c) != 0 {
+        return;
+    }
+    let used = anims_used(c, a.w(0));
+    (*c).set_w(0, used as u32);
+});
+
+// IsTexListUsedByRequestedModels(list)
+change!(G_4abf18, G_4abf18_orig, W0, |a| [], |c| {
+    let used = tex_list_used(c.w(0));
+    c.set_w(0, used as u32);
+});
+
+// ---- throwing models out --------------------------------------------------------------------------------------------
+
+/// The next position in the ring of 20 loaded vehicles.
+fn next_slot(i: u32) -> u32 {
+    if i.wrapping_add(1) == 20 {
+        0
+    } else {
+        i.wrapping_add(1)
+    }
+}
+
+unsafe fn vehicle_slot(s: u64, i: u32) -> u64 {
+    s.wrapping_add(VEHICLE_SLOTS).wrapping_add((i as i32 as i64 * 4) as u64)
+}
+
+unsafe fn throwable(s: u64, id: u32) -> bool {
+    r8(record(s, id) + 0x19) & 0x83 == 0
+}
+
+unsafe fn vehicle_class(info: u64) -> i32 {
+    r8(info + 0x69) as i8 as i32
+}
+
+// RemoveLoadedVehicle(): the oldest vehicle model nothing needs; false when there is none
+effect!(G_4abda8, |c, a| {
+    if porttest_faked(0x4abda8, c) != 0 {
+        return;
+    }
+    let last = got(LAST_VEHICLE_DELETED);
+    let mut i = next_slot(r32(last));
+    w32(last, i);
+    let s = streaming();
+    for _ in 0..20 {
+        let id = r32(vehicle_slot(s, i));
+        if id != u32::MAX
+            && throwable(s, id)
+            && ri16(model_info(id) + 0x3c) <= 0
+            && r8(record(s, id) + 0x18) == 1
+        {
+            remove(c, id);
+            let s = streaming();
+            let count = r32(s + NUM_VEHICLES);
+            w32(s + NUM_VEHICLES, count.wrapping_sub(1));
+            w32(vehicle_slot(s, r32(last)), u32::MAX);
+            let class = vehicle_class(model_info(id));
+            if class != -1 {
+                call(c, DROP_VEHICLE, &[id as u64, class as u32 as u64]);
+            }
+            (*c).set_w(0, 1);
+            return;
+        }
+        i = next_slot(i);
+        w32(last, i);
+    }
+    (*c).set_w(0, 0);
+});
+
+// RemoveLeastUsedModel(flags to keep)
+effect!(G_4ac02c, |c, a| {
+    let keep = a.w(0) as u8;
+    let mut s = streaming();
+    let mut node = r64(s + LOADED_TAIL + 8);
+    while node != s + LOADED_HEAD {
+        if r8(node + 0x11) & keep == 0 {
+            let id = (node.wrapping_sub(s).wrapping_sub(8) >> 5) as u32;
+            let unused = if id as i32 <= TEX_LISTS as i32 - 1 {
+                ri16(model_info(id) + 0x3c) < 1
+            } else if id >> 2 <= 0x5f4 {
+                let list = id.wrapping_sub(TEX_LISTS);
+                call(c, TEX_LIST_REFS, &[list as u64]).0 as i32 <= 0 && !tex_list_used(list)
+            } else if id >= ANIMS {
+                let block = id - ANIMS;
+                call(c, ANIM_BLOCK_REFS, &[block as u64]).0 as i32 <= 0
+                    && call(c, ANIMS_USED, &[block as u64]).0 & 1 == 0
+            } else {
+                false
+            };
+            if unused {
+                remove(c, id);
+                (*c).set_w(0, 1);
+                return;
+            }
+        }
+        s = streaming();
+        node = r64(node + 8);
+    }
+    if ri32(s + NUM_VEHICLES) >= 5 {
+        if call(c, REMOVE_LOADED_VEHICLE, &[]).0 & 1 != 0 {
+            (*c).set_w(0, 1);
+            return;
+        }
+        s = streaming();
+    }
+    // every loaded model, also those that are not on the list
+    for id in (1..TEX_LISTS).rev() {
+        let e = record(s, id);
+        if r8(e + 0x18) == 1 && r8(e + 0x19) & keep == 0 && r16(model_info(id) + 0x3c) == 0 {
+            remove(c, id);
+            (*c).set_w(0, 1);
+            return;
+        }
+    }
+    (*c).set_w(0, 0);
+});
+
+// RemoveUnusedModelsInLoadedList()
+effect!(G_4aaa70, |c, a| {
+    for _ in 0..20 {
+        call(c, REMOVE_LOADED_VEHICLE, &[]);
+    }
+    let mut s = streaming();
+    let mut node = r64(s + LOADED_TAIL + 8);
+    while node != s + LOADED_HEAD {
+        let id = (node.wrapping_sub(s).wrapping_sub(8) >> 5) as u32;
+        node = r64(node + 8);
+        if id as i32 <= TEX_LISTS as i32 - 1 {
+            if r16(model_info(id) + 0x3c) == 0 {
+                remove(c, id);
+                node = r64(streaming() + LOADED_TAIL + 8); // start again: more may have become unused
+            }
+        } else if id >> 2 <= 0x5f4 {
+            let list = id.wrapping_sub(TEX_LISTS);
+            if call(c, TEX_LIST_REFS, &[list as u64]).0 as u32 == 0 && !tex_list_used(list) {
+                remove(c, id);
+            }
+        }
+        s = streaming();
+    }
+});
+
+// RemoveReferencedTexLists(all): unreferenced texture lists on the loaded list; returns 1 only when it stops after one
+effect!(G_4ad6a0, |c, a| {
+    let all = a.w(0) != 0;
+    let mut s = streaming();
+    let mut node = r64(s + LOADED_TAIL + 8);
+    while node != s + LOADED_HEAD {
+        let list = ((node.wrapping_sub(s).wrapping_sub(8) >> 5) as u32).wrapping_sub(TEX_LISTS);
+        let next = r64(node + 8);
+        if list < NUM_TEX_LISTS
+            && r8(node + 0x11) & 0x20 == 0
+            && call(c, TEX_LIST_REFS, &[list as u64]).0 as u32 == 0
+            && !tex_list_used(list)
+        {
+            remove(c, list + TEX_LISTS);
+            if !all {
+                (*c).set_w(0, 1);
+                return;
+            }
+        }
+        s = streaming();
+        node = next;
+    }
+    (*c).set_w(0, 0);
+});
+
+// RemoveNonReferencedTexLists(all): the same over the whole texture list pool
+effect!(G_4ada1c, |c, a| {
+    let all = a.w(0) != 0;
+    for list in 1..NUM_TEX_LISTS {
+        let pool = r64(got(TEX_LIST_POOL));
+        if (r8(r64(pool + 8) + list as u64) as i8) < 0 {
+            continue;
+        }
+        let entry = r64(pool).wrapping_add(0x20 * list as u64);
+        if entry == 0 || r64(entry) == 0 {
+            continue;
+        }
+        if call(c, TEX_LIST_REFS, &[list as u64]).0 as u32 != 0 || tex_list_used(list) {
+            continue;
+        }
+        remove(c, list + TEX_LISTS);
+        if !all {
+            (*c).set_w(0, 1);
+            return;
+        }
+    }
+    (*c).set_w(0, 0);
+});
+
+// RemoveLoadedZoneModel(): one ped model of the current zone's group
+effect!(G_4ad4a0, |c, a| {
+    let s = streaming();
+    let group = ri32(s + ZONE_GROUP);
+    if group != -1 {
+        let models = r64(got(PED_GROUPS)).wrapping_add((group as i64 * 0x40) as u64);
+        for i in 0..16u64 {
+            let id = r32(models + 4 * i);
+            if id == u32::MAX
+                || r8(s + ZONE_MODELS_LOADED + i) == 0
+                || r8(record(s, id) + 0x18) != 1
+                || !throwable(s, id)
+                || r16(model_info(id) + 0x3c) != 0
+            {
+                continue;
+            }
+            remove(c, id);
+            w8(streaming() + ZONE_MODELS_LOADED + i, 0);
+            let s = streaming();
+            w32(s + NUM_ZONE_MODELS, r32(s + NUM_ZONE_MODELS).wrapping_sub(1));
+            (*c).set_w(0, 1);
+            return;
+        }
+    }
+    (*c).set_w(0, 0);
+});
+
+// ---- loaded vehicles -------------------------------------------------------------------------------------------------
+
+unsafe fn free_vehicle_slot(s: u64) -> u32 {
+    (0..20).find(|&i| r32(vehicle_slot(s, i)) == u32::MAX).unwrap_or(u32::MAX)
+}
+
+// GetAvailableVehicleSlot()
+change!(G_4aec0c, G_4aec0c_orig, W0, |a| [], |c| {
+    let slot = free_vehicle_slot(streaming());
+    c.set_w(0, slot);
+});
+
+// AddToLoadedVehiclesList(model)
+effect!(G_4ae9f8, |c, a| {
+    let model = a.w(0);
+    let s = streaming();
+    let count = r32(s + NUM_VEHICLES);
+    let last = got(LAST_VEHICLE_DELETED);
+    let mut i = r32(last);
+    let mut new_count = Some(count.wrapping_add(1));
+    if count as i32 <= 11 {
+        for _ in 0..20 {
+            if r32(vehicle_slot(s, i)) == u32::MAX {
+                break;
+            }
+            i = next_slot(i);
+            w32(last, i);
+        }
+    } else {
+        // full: replace one that nothing needs
+        let mut found = false;
+        for _ in 0..21 {
+            let id = r32(vehicle_slot(s, i));
+            if id != u32::MAX && throwable(s, id) && r16(model_info(id) + 0x3c) == 0 {
+                remove(c, id);
+                let class = vehicle_class(model_info(id));
+                if class != -1 {
+                    call(c, DROP_VEHICLE, &[id as u64, class as u32 as u64]);
+                }
+                new_count = None;
+                found = true;
+                break;
+            }
+            i = next_slot(i);
+            w32(last, i);
+        }
+        if !found {
+            let slot = call(c, VEHICLE_SLOT, &[]).0 as u32;
+            if slot == u32::MAX {
+                (*c).set_w(0, 0);
+                return;
+            }
+            w32(last, slot);
+        }
+    }
+    if let Some(n) = new_count {
+        w32(s + NUM_VEHICLES, n);
+    }
+    w32(vehicle_slot(streaming(), r32(last)), model);
+    w32(last, next_slot(r32(last)));
+    let info = model_info(model);
+    let class = vehicle_class(info);
+    if class != -1 {
+        let frequency = ri16(info + 0x6c) as i32 as u32;
+        call(c, ADD_VEHICLE, &[model as u64, class as u32 as u64, frequency as u64]);
+    }
+    (*c).set_w(0, 1);
+});
+
+// ---- the rest --------------------------------------------------------------------------------------------------------
+
+// RequestAllModels(): every building, treadable and dummy (slot 0 of each pool is left out)
+effect!(G_4aba30, |c, a| {
+    let pools = [BUILDING_POOL, TREADABLE_POOL, DUMMY_POOL].map(|slot| r64(got(slot)));
+    for pool in pools {
+        for i in (1..r32(pool + 0x10) as u64).rev() {
+            if (r8(r64(pool + 8) + i) as i8) < 0 {
+                continue;
+            }
+            let entity = r64(pool).wrapping_add(0x90 * i);
+            if entity != 0 {
+                request(c, ri16(entity + 0x7c) as i32 as u32, 0);
+            }
+        }
+    }
+});
+
+// DeleteRslObjectsInSectorList(list)
+effect!(G_4a7cbc, |c, a| {
+    let mut node = r64(a.x[0]);
+    while node != 0 {
+        let entity = r64(node);
+        node = r64(node + 0x10);
+        if r64(entity + 0x58) & 0x4_8000_0000 == 0 {
+            call_ptr(c, r64(r64(entity) + 0x40), &[entity]);
+        }
+    }
+});
+
+// UnregisterInstance(element group)
+effect!(G_4b0c6c, |c, a| {
+    let result = call(c, FOR_ALL_ELEMENTS, &[a.x[0], got(UNREGISTER_INSTANCE), 0]).0;
+    (*c).x[0] = result;
+});
+
+// ImGonnaUseStreamingMemory()
+effect!(G_4aebf0, |c, a| {
+    call(c, PUSH_MEM_ID, &[got(MAIN_HEAP), 6]);
+});
+
+// IHaveUsedStreamingMemory()
+effect!(G_4aec00, |c, a| {
+    call(c, POP_MEM_ID, &[got(MAIN_HEAP)]);
+});
+
+// PrintStreamingBufferState()
+effect!(G_4b04a8, |c, a| {
+    call(c, PRINT_REQUEST_LIST, &[]);
+});
+
+// UpdateMemoryUsed, RequestBigBuildings (both), RequestIslands, _MoveMemory, RemoveModelsNotVisibleFromCullzone (and
+// InSectorList), MakeSpaceFor, CheckLoadedVehicles, PrintStreamingBufferStateToConsole, UnregisterInstance,
+// FixupAfterDefrag: empty in this build
+macro_rules! empty {
+    ($($name:ident $orig:ident),*) => { $( change!($name, $orig, None, |a| [], |c| {}); )* };
+}
+empty!(G_4a8050 G_4a8050_orig, G_4aa87c G_4aa87c_orig, G_4aa880 G_4aa880_orig, G_4aa950 G_4aa950_orig,
+    G_4ad3ac G_4ad3ac_orig, G_4adbd0 G_4adbd0_orig, G_4adbd4 G_4adbd4_orig, G_4aebec G_4aebec_orig,
+    G_4b03f8 G_4b03f8_orig, G_4b07c0 G_4b07c0_orig, G_4b0c54 G_4b0c54_orig, G_4b0c7c G_4b0c7c_orig);
