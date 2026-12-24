@@ -46,7 +46,9 @@ static uint64_t fake_vehicle;
 int porttest_darkel_fake(uint32_t addr, CPU *c);
 int porttest_batch1_fake(uint32_t addr, CPU *c);
 int porttest_batch3_fake(uint32_t addr, CPU *c);
+int porttest_models_fake(uint32_t addr, CPU *c); /* porttest_models.c */
 int porttest_game_fake(uint32_t addr, CPU *c) {
+    if (porttest_models_fake(addr, c)) return 1;
     if (porttest_darkel_fake(addr, c)) return 1;
     if (porttest_batch1_fake(addr, c)) return 1;
     if (porttest_batch3_fake(addr, c)) return 1;

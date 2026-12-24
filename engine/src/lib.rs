@@ -79,6 +79,7 @@ mod ferry; // CFerry
 mod colstore; // CColStore
 mod texlist; // CTexListStore
 mod modelinfo; // CModelInfo
+mod modelinfos; // the model info classes
 mod accident; // CAccidentManager
 mod damage; // CDamageManager
 mod pacman; // CPacManPickups

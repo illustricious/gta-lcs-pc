@@ -18,7 +18,7 @@ static uint8_t streaming[0x30000], script_space[0x100];
 static uint8_t models[NMODELS][0x60], cols[NMODELS][0x40];
 static uint64_t ptrs[NMODELS], ptrs2[NMODELS];
 static uint8_t texlists[8][0x80], textures[8][0x80];
-static uint8_t fx_objects[0x2000];
+uint8_t fx_objects[0x2000]; /* also watched by porttest_models.c */
 static uint64_t vtable[32];
 static uint8_t chunk[COL_SLOTS * 0x20];
 

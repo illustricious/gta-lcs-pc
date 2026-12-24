@@ -550,3 +550,26 @@ The radar was compared by eye with a build from before the port, in both HUD sty
 menu map and its legend have not been looked at; the port tests keep the screen transform on its menu-map path and fake
 3D markers, textures, render states and the player queries; printed legend text is not compared (the string is left
 empty), only which text is looked up. Linux and Windows builds and `engine/prebuilt` were not rebuilt.
+
+### Model infos (`modelinfos.rs`)
+
+89 functions of `CBaseModelInfo`, `CElementGroupModelInfo`, `CSimpleModelInfo`, `CTimeModelInfo`, `CMloModelInfo`,
+`CPedModelInfo` (with the ten-sphere hit collision model), `CWeaponModelInfo` and `CXtraCompsModelInfo`. Not ported:
+
+- `CBaseModelInfo::GetColModel`, `GetColModelPtr`, `Init2dEffects`, `SetTexList`, `AddRef`, `RemoveRef`,
+  `CSimpleModelInfo::Init`, `CWeaponModelInfo::Init`, `GetWeaponInfo` and `CElementGroupModelInfo::FillNodeArray`:
+  the older port tests replace these callees, and a ported function cannot also be replaced.
+- `CBaseModelInfo`'s deleting destructor (a trap).
+- `CVehicleModelInfo` (51 functions, a batch of its own).
+
+The port test is `game/porttest_models.c` (3,000 random rounds, renderer, streaming, animation and allocator callees
+replaced by recorders). Linux (Linux Mint, x86_64), 24 Dec 2026: 0 mismatches, 6,932,276 verified calls with the port
+tests. It found one real bug: `CPedModelInfo::DeleteRslObject` clears the collision model pointer with chunk files too.
+Seven values or conditions broken on purpose each showed up as a mismatch. A scripted new game (teleported to a street
+in Portland, 14,000 frames) ran with 84,429,317 verified calls, 0 mismatches, and a plain run of the same script exited
+cleanly. Limits:
+
+- Only those seven functions were mutation checked, not all 89.
+- Which of these functions the scripted session called is not known (ports with side effects have no shadow run), and
+  nobody has walked, driven or looked at the screen beyond one screenshot.
+- Windows and macOS builds and `engine/prebuilt` were not rebuilt.

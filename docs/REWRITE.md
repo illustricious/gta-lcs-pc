@@ -1,13 +1,13 @@
 # Rewriting the game's source in Rust
 
-Status on 23 December 2026. The numbers come from `tools/rust_progress.py`; the full list of ported functions is in
+Status on 24 December 2026. The numbers come from `tools/rust_progress.py`; the full list of ported functions is in
 [PROGRESS.md](../PROGRESS.md).
 
 | | Rewritten | Total |
 | --- | --- | --- |
-| Game logic functions (`C*` / `c*` classes) | 1,041 (22.7%) | 4,588 |
-| Game logic instructions | 59,046 (10.9%) | 543,463 |
-| All named functions (RenderWare and libraries included) | 1,068 (8.4%) | 12,760 |
+| Game logic functions (`C*` / `c*` classes) | 1,133 (24.7%) | 4,588 |
+| Game logic instructions | 61,481 (11.3%) | 543,463 |
+| All named functions (RenderWare and libraries included) | 1,160 (9.1%) | 12,760 |
 
 The instruction share is the better measure of the work left: most ported functions so far are the small ones.
 
@@ -18,12 +18,12 @@ machine code left. It gets there in four stages, and the game stays playable aft
 
 ## Stage 1: game logic, function by function (in progress)
 
-3,547 functions are left. Each batch is a set of whole classes, so that their tests can share fake objects.
+3,455 functions are left. Each batch is a set of whole classes, so that their tests can share fake objects.
 
 | Batch | Classes | Functions left | Why here |
 | --- | --- | --- | --- |
 | 1. Small gameplay systems | CRestart, CAccidentManager, CStateTracker, CPacManPickups and CRadar (done; DrawRadarMap, DrawRadarMask and the screen transform belong to the HUD code); CPlayerInfo, CGameLogic, CProjectileInfo, CWeaponEffects, CDarkel, CTrafficLights and CStats (mostly done); CWeapon | 57 | Few dependencies, easy to see in game |
-| 2. World and streaming | CWorld, CEntity, CPhysical, CObject, CPopulation, CStreaming, cWorldStream, CFileLoader, model infos | about 600 | Everything else stands on these |
+| 2. World and streaming | CWorld, CEntity, CPhysical, CObject, CPopulation, CStreaming, cWorldStream, CFileLoader, model infos (done except CVehicleModelInfo and a few test callees) | about 510 | Everything else stands on these |
 | 3. Vehicles | CVehicle, CAutomobile, CBike, CBoat, CHeli, CPlane, CTrain, CCarCtrl, CCarAI | about 360 | Physics is already in Rust |
 | 4. Peds | CPed, CPlayerPed, CCopPed and the other ped classes, attractors, gangs | about 510 | The largest single area |
 | 5. Scripts and missions | CTheScripts, CRunningScript, CMessages, CCutsceneMgr, CGarage(s) | about 300 | Few functions, but 63,000 instructions: the script interpreter is huge |
@@ -43,8 +43,8 @@ machine code left. It gets there in four stages, and the game stays playable aft
 
 - Functions skipped in ported classes are listed in [engine/README.md](../engine/README.md).
 - Nobody has played the latest ports at length.
-- Linux and Windows have not been rebuilt for the latest ports, and `engine/prebuilt` (used by the Windows installer
-  when cargo is missing) is out of date.
+- Linux was built and run with the model info ports (24 December 2026, Linux Mint); Windows has not been rebuilt for
+  the latest ports, and `engine/prebuilt` (used by the Windows installer when cargo is missing) is out of date.
 
 ## Stage 2: the engine's own types
 

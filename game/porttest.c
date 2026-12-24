@@ -1273,6 +1273,7 @@ static void test_zone_tree(CPU *c) {
 void porttest_collision(CPU *c);
 void porttest_path(CPU *c);
 void porttest_model(CPU *c);
+void porttest_models(CPU *c);
 void porttest_game(CPU *c);
 void porttest_small(CPU *c);
 void porttest_darkel(CPU *c);
@@ -1302,6 +1303,7 @@ void port_test(CPU *c) {
     porttest_collision(c);
     porttest_path(c);
     porttest_model(c);
+    porttest_models(c);
     porttest_game(c);
     porttest_small(c);
     porttest_darkel(c);
