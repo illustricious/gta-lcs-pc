@@ -75,9 +75,16 @@ FAKE(4b936c, fx_note(c->x[0]); c->x[0] = 0x1234;)
 FAKE(51f20c, fx_note(c->x[0]); fx_note(c->x[1]);)
 FAKE(51ef9c, fx_note(c->x[0]); fx_note(W(1)); c->x[0] = fx_next() % 64;)
 FAKE(51ef94, fx_note(c->x[0]); c->x[0] = AT(bones);)
-FAKE(51bd40, note_floats(c->x[1], 16); fill_floats(c->x[0], 16);)
-FAKE(51baf0, note_floats(c->x[0], 16); fx_note(c->x[1]); fx_note(W(2)); fill_floats(c->x[0], 16);)
-FAKE(515eac, note_floats(c->x[1], 4); fx_note(W(2)); note_floats(c->x[3], 16); fill_floats(c->x[0], 3);)
+/* RslMatrixInvert, RslMatrixTransform and RslV3TransformPoints are ports (engine/src/rsl.rs) that call this first; their
+ * own test (porttest_rsl) runs them for real. */
+int porttest_matrix_faked(uint32_t address, CPU *c) {
+    if (!fx.on || porttest_rsl_active) return 0;
+    fx_note(address);
+    if (address == 0x51bd40) note_floats(c->x[1], 16), fill_floats(c->x[0], 16);
+    if (address == 0x51baf0) note_floats(c->x[0], 16), fx_note(c->x[1]), fx_note((uint32_t)c->x[2]), fill_floats(c->x[0], 16);
+    if (address == 0x515eac) note_floats(c->x[1], 4), fx_note((uint32_t)c->x[2]), note_floats(c->x[3], 16), fill_floats(c->x[0], 3);
+    return 1;
+}
 
 /* virtual methods */
 static void v_note(CPU *c) { fx_note(c->x[0]); }

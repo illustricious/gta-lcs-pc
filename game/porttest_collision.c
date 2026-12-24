@@ -96,7 +96,6 @@ FAKE(55fc78, mix(11); mix(c->x[0]); mix(W(1));)                  /* SetEnvMapCol
 FAKE(55fc7c, mix(12); mix(c->x[0]); mix(SB(0)); mix(SB(1)); mix(SB(2));) /* SetEnvMapFade */
 FAKE(5198dc, c->x[0] = 0x1000;)                                  /* RslCameraGetCurrent */
 FAKE(519660, fx_note(c->x[0]); c->x[0] = 0x2000;)                /* RslCameraGetNode */
-FAKE(51a5bc, fx_note(c->x[0]); c->x[0] = AT(fake_ltm);)          /* RslNodeGetLTM */
 /* drawing */
 FAKE(516fdc, fx_note(c->x[0]); fx_note(W(1)); fx_note(c->x[2]); fx_note(W(3)); c->x[0] = fx_next() % 4 != 0;) /* Draw3DBegin */
 FAKE(5a0538, fx_note(W(0)); fx_note(W(1)); fx_bytes(c->x[2], 16); fx_note(W(3));) /* SetShaderConstantF */
@@ -835,6 +834,7 @@ static void water_birds(CPU *c) {
 }
 
 void porttest_collision(CPU *c) {
+    porttest_ltm = AT(fake_ltm);
     int failures = fx.failures;
     collision_leaves(c);
     plane_cache(c);

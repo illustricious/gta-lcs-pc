@@ -603,3 +603,10 @@ mistakes were all reported (the image offset one only after the test learned to 
 or the player, everything), the island models, `ReInit`, and requesting or creating what is around a position. Tested by
 `game/porttest_world.c`. Kept as in the original: `DeleteRslObjectsInOverlapSectorList` stops after the first object that
 is far in x, but goes on after one that is far in y.
+
+## RslMatrix and RslNode
+
+24 functions in `rsl.rs`, the first of the RenderWare-like library inside `libGame.so`: matrix scale, translate, rotate,
+multiply, transform, invert and point transforms, quaternion rotation, and the node (frame) hierarchy with its world
+matrices. All but the three that walk the tree are shadow-verified under `LCS_RS_VERIFY=1`. Tested by
+`game/porttest_rsl.c`.

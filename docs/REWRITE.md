@@ -7,7 +7,7 @@ Status on 24 December 2026. The numbers come from `tools/rust_progress.py`; the 
 | --- | --- | --- |
 | Game logic functions (`C*` / `c*` classes) | 1,211 (26.4%) | 4,588 |
 | Game logic instructions | 67,036 (12.3%) | 543,463 |
-| All named functions (RenderWare and libraries included) | 1,238 (9.7%) | 12,760 |
+| All named functions (RenderWare and libraries included) | 1,262 (9.9%) | 12,760 |
 
 The instruction share is the better measure of the work left: most ported functions so far are the small ones.
 
@@ -69,6 +69,8 @@ changed (`--force-lift` translates anyway).
   0 mismatches, 5 verified and 1 plain scripted runs clean on Windows. Not yet played by a person.
 - CStreaming building and object removal and loading around a position is ported: port tests 0 mismatches, scripted
   runs on Windows. Not yet played by a person.
+- The first RenderWare-like (`Rsl`) functions are ported: matrices, quaternion rotation and the node hierarchy. Port
+  tests 0 mismatches. About 200 `Rsl` functions are in `libGame.so`.
 
 ## Stage 2: the engine's own types
 
