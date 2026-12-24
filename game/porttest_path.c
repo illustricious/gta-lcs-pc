@@ -141,7 +141,6 @@ FAKE(4926e4, /* StoreStaticShadow */
      for (int i = 5; i < 8; i++) fx_note(R(i) & 0xff);
      for (int i = 0; i < 8; i++) fx_note(sbits(c, i));
      fx_note(M8(c->x[31])); fx_note(M8(c->x[31] + 8)); fx_note(M32(c->x[31] + 0x10));)
-FAKE(4ad86c, fx_note(R(0));) /* SetModelIsDeletable (also the fake ferry's Render) */
 FAKE(4b5864, fx_note(c->x[0]); c->x[0] = fx_next() % 40;)
 FAKE(4bfc30, fx_note(c->x[0]); fx_note(R(1)); fx_note(R(2));)
 FAKE(4c3728, fx_note(c->x[0]); fx_note(c->x[1]); c->x[0] = A_(infobuf[1]);)

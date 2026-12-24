@@ -573,3 +573,11 @@ cleanly. Limits:
 - Which of these functions the scripted session called is not known (ports with side effects have no shadow run), and
   nobody has walked, driven or looked at the screen beyond one screenshot.
 - Windows and macOS builds and `engine/prebuilt` were not rebuilt.
+
+## CStreaming: requests and removal
+
+`streaming.rs` ports 25 functions: `RequestModel`, `RemoveModel`, the "no longer needed" calls, the request list,
+channel flushing, unused model and building removal, the initial loads and the save block. Tested by
+`game/porttest_stream.c` (random records and lists, callees recorded; five deliberate mistakes were all reported).
+`RequestModel` hands over to the original while the world stream object does not exist yet. Four ports are also
+recorded by older tests through `porttest_faked()`.

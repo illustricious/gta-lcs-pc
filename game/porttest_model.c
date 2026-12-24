@@ -40,8 +40,6 @@ FAKE(4b0c58, fx_note(c->x[0]); fx_note(W(1)); fx_bytes(c->x[0], 8);)
 FAKE(3352bc, fx_note(c->x[0]); fx_note(W(1) & 0xff); c->x[0] = fx_next() & 1;)
 FAKE(33898c, fx_note(c->x[0]); fx_note(W(1)); fx_note(W(2) & 0xff); c->x[0] = fx_next() & 3;)
 FAKE(338b50, fx_note(c->x[0]); fx_note(W(1)); fx_note(W(2) & 0xff); c->x[0] = fx_next() & 3;)
-FAKE(4a981c, fx_note(W(0));)                  /* RemoveModel */
-FAKE(4aa318, fx_note(W(0)); fx_note(W(1));)   /* RequestModel */
 FAKE(4aacc0, fx_note(W(0) & 1);)              /* LoadAllRequestedModels */
 FAKE(370cfc, )
 FAKE(370d10, )

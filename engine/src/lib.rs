@@ -92,6 +92,7 @@ mod projectile; // CProjectileInfo
 mod gamelogic; // CGameLogic
 mod playerinfo; // CPlayerInfo
 mod statetracker; // CStateTracker
+mod streaming; // CStreaming
 mod radar_state; // CRadar: blips, map tiles, camera angle
 mod radar_draw; // CRadar: drawing
 mod wanted; // CWanted

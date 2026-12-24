@@ -33,7 +33,6 @@ FAKE(40c0f0, fx_note(W(0)); c->x[0] = AT(objects[32]); /* never null: the game w
 FAKE(412ac8, fx_note(c->x[0]); fx_note(W(1)); fx_note(W(2) & 1);   /* CProjectile::CProjectile */
      if (c->x[0]) M64(c->x[0]) = AT(vtable);)
 FAKE(43f820, fx_note(c->x[0]);)                                    /* QuitEnteringCar; also vtable remove */
-FAKE(4a695c, )                                                     /* FlushRequestList */
 FAKE(4a7df8, fx_note(c->x[0]);)                                    /* DeleteRslObjectsAfterDeath */
 FAKE(4ea560, fx_note(c->x[0]); c->x[0] = fx_next() % 5 == 0;)      /* IsThisCarBeingCarried; also vtable delete */
 FAKE(505b24, for (int k = 0; k < 3; k++) fx_note(c->x[k]); fx_bytes(c->x[3], 12);

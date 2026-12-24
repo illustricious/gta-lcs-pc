@@ -8,6 +8,14 @@ static int nranges;
 static uint8_t before[0x80000], first[0x80000], second[0x80000];
 static size_t total;
 
+uint32_t porttest_real;
+int porttest_faked(uint32_t address, CPU *c) {
+    if (!fx.on || address == porttest_real) return 0;
+    fx_note(address);
+    if (address == 0x4a981c || address == 0x4ad86c) fx_note((uint32_t)c->x[0]);
+    if (address == 0x4aa318) fx_note((uint32_t)c->x[0]), fx_note((uint32_t)c->x[1]);
+    return 1;
+}
 void fx_note(uint64_t v) { if (fx.n < 4096) fx.log[fx.n++] = v; }
 uint32_t fx_next(void) { fx.seed ^= fx.seed << 13; fx.seed ^= fx.seed >> 17; fx.seed ^= fx.seed << 5; return fx.seed; }
 void fx_bytes(uint64_t at, int n) {
