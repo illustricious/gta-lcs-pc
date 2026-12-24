@@ -371,6 +371,9 @@ effect!(G_3a7c28, |c, a| {
 
 // LoadColCHK(slot, model table of the chunk, chunk)
 effect!(G_3a7c90, |c, a| {
+    if crate::porttest_stream_faked(0x3a7c90, c) != 0 {
+        return;
+    }
     let entry = slot(POOL, DEF, a.w(0));
     let data = entry.wrapping_add(0x30);
     w64(data, a.x[2]);
@@ -399,6 +402,9 @@ effect!(G_3a7c90, |c, a| {
 
 // LoadCol(slot, data, size)
 effect!(G_3a7d74, |c, a| {
+    if crate::porttest_stream_faked(0x3a7d74, c) != 0 {
+        return;
+    }
     let i = a.w(0);
     let entry = slot(POOL, DEF, i);
     let first = ri16(entry.wrapping_add(0x2c));

@@ -28,6 +28,9 @@ extern struct fx_state fx;
 extern uint32_t porttest_real;
 extern uint64_t porttest_streaming, porttest_releases;
 int porttest_faked(uint32_t address, CPU *c);
+/* The same for ports that have their own tests elsewhere: replaced only while porttest_stream runs. */
+extern int porttest_stream_active;
+int porttest_stream_faked(uint32_t address, CPU *c);
 
 void fx_note(uint64_t v);                 /* append to the call log */
 uint32_t fx_next(void);                   /* pseudo random, repeatable between the two runs */

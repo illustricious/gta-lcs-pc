@@ -9,6 +9,17 @@ static uint8_t before[0x80000], first[0x80000], second[0x80000];
 static size_t total;
 
 uint32_t porttest_real;
+int porttest_stream_active;
+int porttest_stream_faked(uint32_t address, CPU *c) {
+    if (!fx.on || !porttest_stream_active) return 0;
+    fx_note(address);
+    fx_note((uint32_t)c->x[0]);
+    if (address != 0x4bbb30) fx_note(c->x[1]);
+    if (address == 0x4bb908 || address == 0x3a7c90) fx_note(c->x[2]);
+    if (address == 0x3a7d74) fx_note((uint32_t)c->x[2]);
+    if (address == 0x4bb7e0 || address == 0x3a7d74) c->x[0] = fx_next() % 4 != 0;
+    return 1;
+}
 uint64_t porttest_releases; /* reference count that such a removal drops to 0 */
 uint64_t porttest_streaming; /* when set, a faked RemoveModel also takes the record off the loaded list */
 int porttest_faked(uint32_t address, CPU *c) {
@@ -16,6 +27,11 @@ int porttest_faked(uint32_t address, CPU *c) {
     fx_note(address);
     if (address == 0x4a981c || address == 0x4ad86c) fx_note((uint32_t)c->x[0]);
     if (address == 0x4aa318) fx_note((uint32_t)c->x[0]), fx_note((uint32_t)c->x[1]);
+    if (address == 0x4af0e8) fx_note((uint32_t)c->x[0]);       /* RequestModelStream */
+    if (address == 0x4aacc0) fx_note((uint32_t)c->x[0] & 1);   /* LoadAllRequestedModels */
+    if (address == 0x4a9ad0) fx_note((uint32_t)c->x[0]), c->x[0] = fx_next() % 2; /* ProcessLoadingChannel */
+    if (address == 0x4ae100 || address == 0x4adbd8)            /* ConvertBufferToObject, ConvertModelBufferChunk */
+        fx_note(c->x[0]), fx_note((uint32_t)c->x[1]), c->x[0] = fx_next() % 2;
     if (address == 0x4abb78) fx_note((uint32_t)c->x[0]), c->x[0] = fx_next() % 2; /* AreAnimsUsedByRequestedModels */
     if (address == 0x4abda8) c->x[0] = fx_next() % 2;                             /* RemoveLoadedVehicle */
     if (address == 0x4a981c && porttest_streaming) {

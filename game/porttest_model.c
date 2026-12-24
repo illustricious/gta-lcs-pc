@@ -40,7 +40,6 @@ FAKE(4b0c58, fx_note(c->x[0]); fx_note(W(1)); fx_bytes(c->x[0], 8);)
 FAKE(3352bc, fx_note(c->x[0]); fx_note(W(1) & 0xff); c->x[0] = fx_next() & 1;)
 FAKE(33898c, fx_note(c->x[0]); fx_note(W(1)); fx_note(W(2) & 0xff); c->x[0] = fx_next() & 3;)
 FAKE(338b50, fx_note(c->x[0]); fx_note(W(1)); fx_note(W(2) & 0xff); c->x[0] = fx_next() & 3;)
-FAKE(4aacc0, fx_note(W(0) & 1);)              /* LoadAllRequestedModels */
 FAKE(370cfc, )
 FAKE(370d10, )
 FAKE(3c52a0, )
@@ -55,7 +54,7 @@ FAKE(5182a8, c->x[0] = fx_next();)
 FAKE(51acc4, fx_note(W(0)); fx_note(W(1)); note_text(c->x[2]); c->x[0] = fx_next() % 3 ? AT(fx_objects) : 0;)
 FAKE(51b17c, fx_note(c->x[0]); fx_note(W(1)); fx_note(c->x[2]); fx_note(c->x[3]); c->x[0] = fx_next() % 4 != 0;)
 FAKE(518e10, fx_note(c->x[0]); c->x[0] = fx_next() & 3 ? AT(texlists[fx_next() & 7]) : 0;)
-FAKE(51adac, fx_note(c->x[0]); fx_note(c->x[1]);)
+FAKE(51adac, fx_note(c->x[0]); if (porttest_stream_active) fx_bytes(c->x[1], 12); else fx_note(c->x[1]);)
 FAKE(51ac80, note_text(c->x[0]);)
 FAKE(496cc8, fx_note(c->x[0]);) /* CSimpleModelInfo::Init */
 FAKE(4b5834, fx_note(c->x[0]);) /* CWeaponModelInfo::Init */

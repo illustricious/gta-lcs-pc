@@ -589,3 +589,10 @@ texture list removal, the ring of 20 loaded vehicles, `RequestAllModels`, and th
 build. Tested by `game/porttest_stream.c`; seven deliberate mistakes were all reported (one only after the fake
 `RemoveModel` learned that removing a model can free another). Not ported: `RegisterInstance` and the other
 register functions that the older tests replace.
+
+## CStreaming: reading and converting
+
+11 more functions in `streaming.rs`: choosing the next file on the disc, the two read channels,
+`LoadAllRequestedModels`, retrying after an error, and turning a read buffer into a model, texture list, collision
+file or animation block (from a stream or a relocatable chunk). Tested by `game/porttest_stream.c`; nine deliberate
+mistakes were all reported (the image offset one only after the test learned to hit the exact boundaries).

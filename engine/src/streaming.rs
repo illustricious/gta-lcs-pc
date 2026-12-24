@@ -80,6 +80,56 @@ extern "C" {
     fn porttest_faked(address: u32, c: *mut Cpu) -> i32;
 }
 
+const GET_NEXT_FILE: u64 = 0x4aedb0;
+const CONVERT_BUFFER: u64 = 0x4ae100;
+const CONVERT_MODEL_CHUNK: u64 = 0x4adbd8;
+const ADD_TO_VEHICLES: u64 = 0x4ae9f8;
+const CD_READ: u64 = 0x525288; // CdStreamRead(channel, buffer, sector, sectors): 0 when it started
+const CD_STATUS: u64 = 0x52537c; // 0 done, 0xfa/0xff still busy, others errors
+const CD_LAST_POSITION: u64 = 0x5253f0;
+const HEAP_MALLOC: u64 = 0x2e12b8; // base::cMemoryManager (cSmallHeap)
+const HEAP_FREE: u64 = 0x2e131c;
+const STOP_PAD_SHAKING: u64 = 0x3452c4;
+const STREAM_OPEN: u64 = 0x51acc4;
+const STREAM_CLOSE: u64 = 0x51adac;
+const CHUNK_HEADER: u64 = 0x381d6c; // base::cRelocatableChunk(data, type, 0, 0)
+const LOAD_ELEMENT_FILE: u64 = 0x335d30;
+const LOAD_ELEMENT_GROUP_FILE: u64 = 0x335dc8;
+const ADD_TEX_REF: u64 = 0x4bbbd0;
+const REMOVE_TEX_REF: u64 = 0x4bbd58;
+const SET_CURRENT_TEX_LIST: u64 = 0x4bbb30;
+const TEX_LIST_NAME: u64 = 0x4bb638;
+const LOAD_TEX_LIST_STREAM: u64 = 0x4bb7e0;
+const LOAD_TEX_LIST_CHUNK: u64 = 0x4bb908;
+const ADD_ANIM_REF: u64 = 0x2ebd0c;
+const REMOVE_ANIM_REF: u64 = 0x2ebd78;
+const LOAD_ANIM_FILE: u64 = 0x2eae9c;
+const LOAD_ANIM_BLOCK: u64 = 0x2ebef4;
+const CREATE_ANIM_GROUPS: u64 = 0x2eabe8;
+const LOAD_COL: u64 = 0x3a7d74;
+const LOAD_COL_CHUNK: u64 = 0x3a7c90;
+const COL_NAME: u64 = 0x3a7b50;
+const NUM_TEX_LIST_REFS: u64 = 0x469fb0; // CBaseModelInfo
+const ADD_TEX_LIST_REF: u64 = 0x469fb8;
+const ELEMENT_CALLBACK: u64 = 0x4ade1c; // given to RslElementGroupForAllElements with the model id
+
+const LAST_IMAGE_READ: u64 = 0x7fc5f0; // CStreaming::ms_lastImageRead
+const SMALL_HEAP: u64 = 0x7f8fd8; // cSmallHeap::msInstance
+const ANIM_MANAGER: u64 = 0x7f8fc0;
+const CUTSCENE_PROCESSING: u64 = 0x7f9030; // CCutsceneMgr::ms_cutsceneProcessing
+const MAKE_RESOURCES: u64 = 0x7f9040; // gMakeResources
+const LOADING_ALL: u64 = 0x9bbfe0; // a static of LoadAllRequestedModels
+const CHANNEL_READING: u64 = 0x232da8; // {state 1, retries...} stored over the channel's state
+const CHANNEL_REREADING: u64 = 0x232980;
+
+const IMAGE_START: u64 = 0x303e8; // first sector of each image, after the lists
+const IMAGE_SIZE: u64 = 0x303f0;
+
+const MAGIC_MODEL: u32 = 0x006d646c; // "mdl"
+const MAGIC_TEX: u32 = 0x00746578; // "tex"
+const MAGIC_ANIM: u32 = 0x616e696d; // "anim"
+const MAGIC_COL: u32 = 0x636f6c32; // "col2"
+
 #[inline]
 unsafe fn streaming() -> u64 {
     r64(got(STREAMING))
@@ -909,3 +959,722 @@ macro_rules! empty {
 empty!(G_4a8050 G_4a8050_orig, G_4aa87c G_4aa87c_orig, G_4aa880 G_4aa880_orig, G_4aa950 G_4aa950_orig,
     G_4ad3ac G_4ad3ac_orig, G_4adbd0 G_4adbd0_orig, G_4adbd4 G_4adbd4_orig, G_4aebec G_4aebec_orig,
     G_4b03f8 G_4b03f8_orig, G_4b07c0 G_4b07c0_orig, G_4b0c54 G_4b0c54_orig, G_4b0c7c G_4b0c7c_orig);
+
+// ---- reading from the disc -------------------------------------------------------------------------------------------
+
+/// The first sector of the image that holds disc position `position`.
+unsafe fn image_start(position: u32) -> u32 {
+    let s = streaming();
+    let last = got(LAST_IMAGE_READ);
+    let current = r32(s + IMAGE_START + 4 * r32(last) as u64);
+    if current < position && r32(s + IMAGE_SIZE).wrapping_add(current) >= position {
+        return current;
+    }
+    let first = r32(s + IMAGE_START);
+    let index: i32 = if first == u32::MAX {
+        -1
+    } else {
+        let distance = if first >= position {
+            first - position
+        } else {
+            position.wrapping_sub(first.wrapping_add(r32(s + IMAGE_SIZE)))
+        };
+        if distance == 0x7fff_ffff {
+            -1
+        } else {
+            0
+        }
+    };
+    w32(last, index as u32);
+    r32(s.wrapping_add(IMAGE_START).wrapping_add((index as i64 * 4) as u64))
+}
+
+// GetCdImageOffset(position)
+change!(G_4af05c, G_4af05c_orig, W0, |a| [(got(LAST_IMAGE_READ), 4)], |c| {
+    let start = image_start(c.w(0));
+    c.set_w(0, start);
+});
+
+unsafe fn state(s: u64, id: u32) -> u8 {
+    r8(record(s, id) + 0x18)
+}
+
+/// Loaded or being read.
+unsafe fn arriving(s: u64, id: u32) -> bool {
+    state(s, id) & !2 == 1
+}
+
+// GetNextFileOnCd(position, priority requests only): the requested id to read next, -1 for none
+effect!(G_4aedb0, |c, a| {
+    let position = a.w(0);
+    let mut priority_only = a.w(1);
+    loop {
+        let mut s = streaming();
+        let mut next = r64(s + REQUEST_HEAD);
+        let mut after = u32::MAX; // the closest one at or after `position`
+        let mut after_sector = u32::MAX;
+        let mut lowest = u32::MAX; // the one nearest the start of the disc
+        let mut lowest_sector = u32::MAX;
+        let mut more = next != s + REQUEST_TAIL;
+        while more {
+            let node = next;
+            next = r64(node);
+            'one: {
+                if r32(got(NUM_PRIORITY)) != 0 && priority_only & 1 != 0 && r8(node + 0x11) & 8 == 0 {
+                    break 'one;
+                }
+                let offset = node.wrapping_sub(s).wrapping_sub(8);
+                let id = (offset >> 5) as u32;
+                let signed_id = (offset >> 5) as i32 as i64 as u64;
+                if id as i32 <= TEX_LISTS as i32 - 1 {
+                    // a model waits for its texture list and animations: request those that are missing
+                    let info = model_info(id);
+                    let mut missing = (ri16(info + 0x3e) as i64 + TEX_LISTS as i64) as u32;
+                    if arriving(s, missing) {
+                        let anim = call_ptr(c, r64(r64(info) + 0x48), &[info]).0 as u32;
+                        if anim == u32::MAX {
+                            missing = u32::MAX;
+                        } else {
+                            missing = anim.wrapping_add(ANIMS);
+                            s = streaming();
+                            if arriving(s, missing) {
+                                missing = u32::MAX;
+                            }
+                        }
+                    }
+                    if missing != u32::MAX {
+                        let flags = r8(s.wrapping_add(signed_id.wrapping_mul(0x20)) + 0x19);
+                        request(c, missing, flags as u32);
+                        break 'one;
+                    }
+                    s = streaming();
+                } else if id >= ANIMS {
+                    // animation blocks wait while a cutscene plays or the player model is not there
+                    if r8(got(CUTSCENE_PROCESSING)) != 0 || r8(s + 0xf8) != 1 {
+                        break 'one;
+                    }
+                }
+                let e = s.wrapping_add(signed_id.wrapping_mul(0x20));
+                if r32(e + 0x20) != 0 {
+                    let sector = r32(e + 0x1c);
+                    if sector < lowest_sector {
+                        lowest_sector = sector;
+                        lowest = id;
+                    }
+                    if !(sector >= after_sector || sector < position) {
+                        after_sector = sector;
+                        after = id;
+                    }
+                } else {
+                    // nothing to read: it counts as loaded
+                    let requested = got(NUM_REQUESTED);
+                    w32(requested, r32(requested).wrapping_sub(1));
+                    let flags = r8(e + 0x19);
+                    if flags & 8 != 0 {
+                        w8(e + 0x19, flags & !8);
+                        let priority = got(NUM_PRIORITY);
+                        w32(priority, r32(priority).wrapping_sub(1));
+                    }
+                    unlink(node);
+                    s = streaming();
+                    w8(node + 0x10, 1);
+                }
+            }
+            s = streaming();
+            more = next != s + REQUEST_TAIL;
+        }
+        if after != u32::MAX {
+            (*c).set_w(0, after);
+            return;
+        }
+        let priority = got(NUM_PRIORITY);
+        if lowest != u32::MAX || r32(priority) == 0 {
+            (*c).set_w(0, lowest);
+            return;
+        }
+        // only priority requests were looked at and none can be read: look at all of them
+        priority_only = 0;
+        w32(priority, 0);
+    }
+});
+
+// RequestModelStream(channel): choose the next file and start reading it
+effect!(G_4af0e8, |c, a| {
+    if porttest_faked(0x4af0e8, c) != 0 {
+        return;
+    }
+    let channel_index = a.w(0);
+    let position = call(c, CD_LAST_POSITION, &[]).0 as u32;
+    let start = image_start(position);
+    let mut id = call(c, GET_NEXT_FILE, &[position.wrapping_sub(start) as u64, 1]).0 as u32;
+    if id == u32::MAX {
+        return;
+    }
+    let (mut sector, mut size) = (0u32, 0u32);
+    // skip what nothing needs any more
+    loop {
+        let s = streaming();
+        let needed = if r8(record(s, id) + 0x19) & 0x87 != 0 {
+            true
+        } else {
+            let list = id.wrapping_sub(TEX_LISTS);
+            if list < NUM_TEX_LISTS && !tex_list_used(list) {
+                false
+            } else if (id as i32) < ANIMS as i32 {
+                true
+            } else {
+                call(c, ANIMS_USED, &[id.wrapping_sub(ANIMS) as u64]).0 & 1 != 0
+            }
+        };
+        if needed {
+            break;
+        }
+        remove(c, id);
+        let e = record(streaming(), id);
+        if r32(e + 0x20) != 0 {
+            sector = r32(e + 0x1c);
+            size = r32(e + 0x20);
+        }
+        id = call(c, GET_NEXT_FILE, &[size.wrapping_add(sector) as u64, 1]).0 as u32;
+        if id == u32::MAX {
+            return;
+        }
+    }
+    let s = streaming();
+    let e = record(s, id);
+    if r32(e + 0x20) != 0 {
+        sector = r32(e + 0x1c);
+        size = r32(e + 0x20);
+    }
+    let channel = got(CHANNEL).wrapping_add((channel_index as i32 as i64 * 0x28) as u64);
+    let go = r8(e + 0x18) == 2 && (r32(got(NUM_PRIORITY)) == 0 || r8(e + 0x19) & 8 != 0) && {
+        if id as i32 <= TEX_LISTS as i32 - 1 {
+            let info = model_info(id);
+            let list = (ri16(info + 0x3e) as i64 + TEX_LISTS as i64) as u32;
+            arriving(s, list) && {
+                let anim = call_ptr(c, r64(r64(info) + 0x48), &[info]).0 as u32;
+                anim == u32::MAX || arriving(streaming(), anim.wrapping_add(ANIMS))
+            }
+        } else if id < ANIMS {
+            true
+        } else {
+            r8(got(CUTSCENE_PROCESSING)) == 0 && r8(s + 0xf8) == 1
+        }
+    };
+    if go {
+        w32(channel, id);
+        let heap = got(SMALL_HEAP);
+        call(c, HEAP_FREE, &[heap, r64(channel + 8)]);
+        let buffer = call(c, HEAP_MALLOC, &[heap, size.wrapping_shl(11) as u64]).0;
+        let e = record(streaming(), id);
+        w64(channel + 8, buffer);
+        w8(e + 0x18, 3);
+        let (next, prev) = (r64(e + 8), r64(e + 0x10));
+        w64(next + 8, prev);
+        w64(prev, next);
+        let requested = got(NUM_REQUESTED);
+        let count = r32(requested);
+        w64(e + 8, 0);
+        w64(e + 0x10, 0);
+        let e = record(streaming(), id);
+        w32(requested, count.wrapping_sub(1));
+        let flags = r8(e + 0x19);
+        if flags & 8 != 0 {
+            w8(e + 0x19, flags & !8);
+            let priority = got(NUM_PRIORITY);
+            w32(priority, r32(priority).wrapping_sub(1));
+        }
+    } else {
+        size = 0;
+        w32(channel, u32::MAX);
+    }
+    let from = sector.wrapping_add(start);
+    call(c, CD_READ, &[channel_index as u64, r64(channel + 8), from as u64, size as u64]);
+    w64(channel + 0x10, r64(crate::mem::G + CHANNEL_READING));
+    w32(channel + 0x18, from);
+    w32(channel + 0x1c, size);
+    w32(channel + 0x20, 0);
+});
+
+// ProcessLoadingChannel(channel): use what has been read; true when the channel is not busy any more
+effect!(G_4a9ad0, |c, a| {
+    if porttest_faked(0x4a9ad0, c) != 0 {
+        return;
+    }
+    let n = a.w(0);
+    let status = call(c, CD_STATUS, &[n as u64]).0 as u32;
+    let channel = got(CHANNEL).wrapping_add((n as i32 as i64 * 0x28) as u64);
+    if status != 0 {
+        if status != 0xfa && status != 0xff {
+            w32(got(CHANNEL_ERROR), n);
+            w32(channel + 0x10, 2);
+            w32(channel + 0x24, status);
+        }
+        (*c).set_w(0, 0);
+        return;
+    }
+    let id = r32(channel);
+    w32(channel + 0x10, 0);
+    if id != u32::MAX {
+        // a vehicle that does not fit is thrown away again, unless something needs it and there is a slot
+        let mut keep = true;
+        if id as i32 <= TEX_LISTS as i32 - 1
+            && r8(model_info(id) + 0x28) == VEHICLE_MODEL
+            && ri32(streaming() + NUM_VEHICLES) >= 12
+            && call(c, REMOVE_LOADED_VEHICLE, &[]).0 & 1 == 0
+        {
+            keep = !throwable(streaming(), id) && call(c, VEHICLE_SLOT, &[]).0 as u32 != u32::MAX;
+        }
+        if keep {
+            if call(c, CONVERT_BUFFER, &[r64(channel + 8), id as u64]).0 & 1 == 0 {
+                call(c, HEAP_FREE, &[got(SMALL_HEAP), r64(channel + 8)]);
+            }
+            w64(channel + 8, 0);
+            w32(channel, u32::MAX);
+        } else {
+            let list = ri16(model_info(id) + 0x3e) as i32 as u32;
+            remove(c, id);
+            let flags = r8(record(streaming(), id) + 0x19);
+            if flags & 0x83 != 0 {
+                request(c, id, flags as u32);
+            } else if call(c, TEX_LIST_REFS, &[list as u64]).0 as u32 == 0 {
+                remove(c, list.wrapping_add(TEX_LISTS));
+            }
+        }
+    }
+    (*c).set_w(0, 1);
+});
+
+// LoadAllRequestedModels(priority requests only): read and convert everything requested, waiting for the disc
+effect!(G_4aacc0, |c, a| {
+    if porttest_faked(0x4aacc0, c) != 0 {
+        return;
+    }
+    let busy = crate::mem::G + LOADING_ALL;
+    if r8(busy) & 1 != 0 {
+        (*c).set_w(0, 1);
+        return;
+    }
+    let channel = got(CHANNEL);
+    w8(busy, 1);
+    for n in 0..2u64 {
+        if r32(channel + 0x10 + 0x28 * n) == 1 {
+            call(c, CD_STREAM_SYNC, &[n]);
+            call(c, PROCESS_CHANNEL, &[n]);
+        }
+    }
+    let position = call(c, CD_LAST_POSITION, &[]).0 as u32;
+    let start = image_start(position);
+    let priority_only = a.w(0) & 1;
+    let s = streaming();
+    let mut more = r64(s + REQUEST_TAIL + 8) != s + REQUEST_HEAD;
+    while more {
+        let id = call(c, GET_NEXT_FILE, &[0, priority_only as u64]).0 as u32;
+        if id == u32::MAX {
+            break;
+        }
+        let s = streaming();
+        let e = record(s, id);
+        let (next, prev) = (r64(e + 8), r64(e + 0x10));
+        w64(next + 8, prev);
+        let (next, prev) = (r64(e + 8), r64(e + 0x10));
+        w64(prev, next);
+        let requested = got(NUM_REQUESTED);
+        let count = r32(requested);
+        w64(e + 8, 0);
+        w64(e + 0x10, 0);
+        let e2 = record(streaming(), id);
+        w32(channel, id);
+        w32(requested, count.wrapping_sub(1));
+        let flags = r8(e2 + 0x19);
+        if flags & 8 != 0 {
+            w8(e2 + 0x19, flags & !8);
+            let priority = got(NUM_PRIORITY);
+            w32(priority, r32(priority).wrapping_sub(1));
+        }
+        let size = r32(record(streaming(), id) + 0x20);
+        if size == 0 {
+            w8(e + 0x18, 1);
+        } else {
+            let sector = r32(record(streaming(), id) + 0x1c);
+            let heap = got(SMALL_HEAP);
+            call(c, HEAP_FREE, &[heap, r64(channel + 8)]);
+            let mut buffer = call(c, HEAP_MALLOC, &[heap, size.wrapping_shl(11) as u64]).0;
+            w64(channel + 8, buffer);
+            let from = sector.wrapping_add(start) as u64;
+            while call(c, CD_READ, &[0, buffer, from, size as u64]).0 as u32 != 0 {
+                buffer = r64(channel + 8);
+            }
+            while call(c, CD_STREAM_SYNC, &[0]).0 as u32 != 0 {}
+            w8(e + 0x18, 3);
+            if call(c, CONVERT_BUFFER, &[r64(channel + 8), id as u64]).0 & 1 == 0 {
+                call(c, HEAP_FREE, &[got(SMALL_HEAP), r64(channel + 8)]);
+                if r8(got(MAKE_RESOURCES)) != 0 {
+                    w64(channel + 8, 0);
+                    w8(busy, 0);
+                    (*c).set_w(0, 0);
+                    return;
+                }
+            }
+            w64(channel + 8, 0);
+            if id as i32 <= TEX_LISTS as i32 - 1 {
+                let info = model_info(id);
+                if matches!(r8(info + 0x28), 1 | 3 | 4) {
+                    w8(info + 0x55, 0xff);
+                }
+            }
+        }
+        let s = streaming();
+        more = r64(s + REQUEST_TAIL + 8) != s + REQUEST_HEAD;
+    }
+    w32(channel + 0x38, 0);
+    w32(channel + 0x28, u32::MAX);
+    w8(busy, 0);
+    (*c).set_w(0, 1);
+});
+
+// RetryLoadFile(channel): after a disc error
+effect!(G_4a8318, |c, a| {
+    let n = a.w(0);
+    call(c, STOP_PAD_SHAKING, &[]);
+    let channel = got(CHANNEL).wrapping_add((n as i32 as i64 * 0x28) as u64);
+    match r32(channel + 0x10) {
+        0 => {}
+        1 => {
+            if call(c, PROCESS_CHANNEL, &[n as u64]).0 & 1 != 0 {
+                w32(got(CHANNEL_ERROR), u32::MAX);
+            }
+            return;
+        }
+        2 => {
+            w32(channel + 0x20, r32(channel + 0x20).wrapping_add(1));
+            let status = call(c, CD_STATUS, &[n as u64]).0 as u32;
+            if status == 0xfa || status == 0xff && call(c, CD_STATUS, &[n as u64]).0 as u32 == 0xff {
+                return;
+            }
+        }
+        _ => return,
+    }
+    let (sector, size) = (r32(channel + 0x18), r32(channel + 0x1c));
+    call(c, CD_READ, &[n as u64, r64(channel + 8), sector as u64, size as u64]);
+    w64(channel + 0x10, r64(crate::mem::G + CHANNEL_REREADING));
+});
+
+// ---- turning a buffer into an object ---------------------------------------------------------------------------------
+
+/// The sizes in a chunk header fit the file's size in the image.
+unsafe fn chunk_fits(data: u64, id: u32, with_table: bool) -> bool {
+    let limit = r32(record(streaming(), id) + 0x20).wrapping_shl(11);
+    let table = r32(data + 0x10);
+    r32(data + 8) <= limit
+        && table <= limit
+        && (!with_table || table.wrapping_add(r32(data + 0x14).wrapping_shl(2)) <= limit)
+}
+
+/// `base::cRelocatableChunk(data, magic)`: relocates the chunk and returns where its contents start.
+unsafe fn open_chunk(c: *mut Cpu, data: u64, magic: u32) -> u64 {
+    let mut header = [0u64; 4];
+    call(c, CHUNK_HEADER, &[header.as_mut_ptr() as u64, data, magic as u64, 0, 0]);
+    core::ptr::read_volatile(header.as_ptr().add(1))
+}
+
+unsafe fn virtual_call(c: *mut Cpu, object: u64, slot: u64, args: &[u64]) -> u64 {
+    call_ptr(c, r64(r64(object) + slot), args).0
+}
+
+unsafe fn convert_model_chunk(c: *mut Cpu, data: u64, id: u32) -> bool {
+    let info = model_info(id);
+    if r32(data) != MAGIC_MODEL || !chunk_fits(data, id, true) {
+        return false;
+    }
+    let contents = open_chunk(c, data, MAGIC_MODEL);
+    virtual_call(c, info, 0x50, &[info, contents, data]);
+    let object = virtual_call(c, info, 0x30, &[info]);
+    let kind = r8(object);
+    let object = virtual_call(c, info, 0x30, &[info]);
+    if kind == 2 {
+        call(c, FOR_ALL_ELEMENTS, &[object, crate::mem::G + ELEMENT_CALLBACK, id as i32 as i64 as u64]);
+    } else if r8(object) == 1 {
+        let element = virtual_call(c, info, 0x30, &[info]);
+        if ri16(element + 0x50) == -1 {
+            w16(element + 0x50, id as u16);
+        }
+    }
+    virtual_call(c, info, 0x30, &[info]);
+    call(c, NUM_TEX_LIST_REFS, &[info]);
+    call(c, NUM_TEX_LIST_REFS, &[info]);
+    call(c, ADD_TEX_LIST_REF, &[info]);
+    if virtual_call(c, info, 0x48, &[info]) != u64::MAX {
+        let anim = virtual_call(c, info, 0x48, &[info]);
+        call(c, ADD_ANIM_REF, &[anim]);
+    }
+    // zero every pointer of the fix-up table that does not point into the chunk
+    if r32(data + 0x14) != 0 {
+        let table = data + r32(data + 0x10) as u64;
+        let mut at = table;
+        loop {
+            let value = r32(at);
+            let length = r32(data + 0xc);
+            let inside = value >= 0x20 && value < length && {
+                // the original compares the 32-bit word itself with the 64-bit limits
+                let target = r32(data + value as u64) as u64;
+                target >= data + 0x20 && target < data + length as u64
+            };
+            if !inside {
+                w32(at, 0);
+            }
+            at += 4;
+            if at == table + 4 * r32(data + 0x14) as u64 {
+                break;
+            }
+        }
+    }
+    true
+}
+
+// ConvertModelBufferChunk(data, id)
+effect!(G_4adbd8, |c, a| {
+    if porttest_faked(0x4adbd8, c) != 0 {
+        return;
+    }
+    let done = convert_model_chunk(c, a.x[0], a.w(1));
+    (*c).set_w(0, done as u32);
+});
+
+// ConvertTextureBufferChunk(data, id, id is a streaming id)
+effect!(G_4ade34, |c, a| {
+    let (data, id, streaming_id) = (a.x[0], a.w(1), a.w(2) & 1 != 0);
+    let mut done = !streaming_id || chunk_fits(data, id, true);
+    done = done && r32(data) == MAGIC_TEX && r32(data + 0x10) <= r32(data + 8);
+    if done {
+        let contents = open_chunk(c, data, MAGIC_TEX);
+        let list = if streaming_id { id.wrapping_sub(TEX_LISTS) } else { id };
+        call(c, LOAD_TEX_LIST_CHUNK, &[list as u64, contents, data]);
+    }
+    (*c).set_w(0, done as u32);
+});
+
+// ConvertAnimBufferChunk(data, id)
+effect!(G_4adf38, |c, a| {
+    let (data, id) = (a.x[0], a.w(1));
+    let done = r32(data) == MAGIC_ANIM && chunk_fits(data, id, true);
+    if done {
+        let contents = open_chunk(c, data, MAGIC_ANIM);
+        call(c, LOAD_ANIM_BLOCK, &[id.wrapping_sub(ANIMS) as u64, contents, data]);
+    }
+    (*c).set_w(0, done as u32);
+});
+
+// ConvertCollisionBufferChunk(data, id)
+effect!(G_4ae01c, |c, a| {
+    let (data, id) = (a.x[0], a.w(1));
+    let done = r32(data) == MAGIC_COL && chunk_fits(data, id, true);
+    if done {
+        let contents = open_chunk(c, data, MAGIC_COL);
+        call(c, LOAD_COL_CHUNK, &[id.wrapping_sub(COLLISION) as u64, contents, data]);
+    }
+    (*c).set_w(0, done as u32);
+});
+
+/// What `RslStreamOpen` reads from memory.
+#[repr(C)]
+struct Memory {
+    data: u64,
+    length: u32,
+}
+
+/// Throw the file away and ask for it again.
+unsafe fn again(c: *mut Cpu, id: u32) {
+    remove(c, id);
+    let flags = r8(record(streaming(), id) + 0x19);
+    request(c, id, flags as u32);
+}
+
+unsafe fn chunk_files() -> bool {
+    r8(got(CHUNK_FILES)) != 0
+}
+
+/// `ConvertBufferToObject` up to the point where the stream is closed: false when the file was not used.
+unsafe fn convert(c: *mut Cpu, data: u64, id: u32, size: u32, stream: u64, desc: u64) -> bool {
+    let close = |c: *mut Cpu| {
+        call(c, STREAM_CLOSE, &[stream, desc]);
+    };
+    let close_open = |c: *mut Cpu| {
+        if stream != 0 {
+            close(c);
+        }
+    };
+    let heap = got(MAIN_HEAP);
+    let index = id.wrapping_sub(TEX_LISTS);
+    if id as i32 <= TEX_LISTS as i32 - 1 {
+        let info = model_info(id);
+        let anim = virtual_call(c, info, 0x48, &[info]) as u32;
+        let list = ri16(info + 0x3e) as i64 as u64;
+        let pool = r64(got(TEX_LIST_POOL));
+        let definition = || {
+            if list != 0 && (r8(r64(pool + 8).wrapping_add(list)) as i8) >= 0 {
+                r64(pool).wrapping_add(list.wrapping_mul(0x20))
+            } else {
+                0
+            }
+        };
+        let ready = r64(definition()) != 0
+            && (anim == u32::MAX || {
+                let blocks = r64(r64(got(ANIM_MANAGER)) + 8);
+                r8(blocks.wrapping_add((anim as i32 as i64 * 0x28) as u64) + 0x14) != 0
+            });
+        if !ready {
+            // the texture list or the animations are not there yet
+            if r64(definition()) == 0 {
+                call(c, TEX_LIST_NAME, &[list]);
+            }
+            again(c, id);
+            close(c);
+            return false;
+        }
+        call(c, ADD_TEX_REF, &[list]);
+        if anim != u32::MAX {
+            call(c, ADD_ANIM_REF, &[anim as u64]);
+        }
+        call(c, PUSH_MEM_ID, &[heap, 7]);
+        call(c, SET_CURRENT_TEX_LIST, &[ri16(info + 0x3e) as i64 as u64]);
+        let simple = matches!(r8(info + 0x28), 1 | 3 | 4);
+        let mut done = if chunk_files() {
+            call(c, CONVERT_MODEL_CHUNK, &[data, id as u64]).0 as u32
+        } else {
+            let load = if simple { LOAD_ELEMENT_FILE } else { LOAD_ELEMENT_GROUP_FILE };
+            call(c, load, &[stream, id as u64]).0 as u32
+        };
+        if !simple && done & 1 != 0 {
+            done = if r8(info + 0x28) == VEHICLE_MODEL { call(c, ADD_TO_VEHICLES, &[id as u64]).0 as u32 } else { 1 };
+        } else if !simple {
+            done = 0;
+        }
+        call(c, POP_MEM_ID, &[heap]);
+        call(c, REMOVE_TEX_REF, &[ri16(info + 0x3e) as i64 as u64]);
+        if anim != u32::MAX {
+            call(c, REMOVE_ANIM_REF, &[anim as u64]);
+        }
+        if done & 1 == 0 {
+            again(c, id);
+            close(c);
+            return false;
+        }
+    } else if id >> 2 <= 0x5f4 {
+        if r8(record(streaming(), id) + 0x19) & 0x87 == 0 && !tex_list_used(index) {
+            remove(c, id);
+            close_open(c);
+            return false;
+        }
+        call(c, PUSH_MEM_ID, &[heap, 9]);
+        let loaded = if chunk_files() {
+            let fits = chunk_fits(data, id, true)
+                && r32(data) == MAGIC_TEX
+                && r32(data + 0x10) <= r32(data + 8);
+            if fits {
+                let contents = open_chunk(c, data, MAGIC_TEX);
+                call(c, LOAD_TEX_LIST_CHUNK, &[index as u64, contents, data]);
+            }
+            call(c, POP_MEM_ID, &[heap]);
+            fits
+        } else {
+            let done = call(c, LOAD_TEX_LIST_STREAM, &[index as u64, stream]).0;
+            call(c, POP_MEM_ID, &[heap]);
+            done & 1 != 0
+        };
+        if !loaded {
+            call(c, TEX_LIST_NAME, &[index as u64]);
+            again(c, id);
+            close(c);
+            return false;
+        }
+    } else if id <= ANIMS - 1 {
+        let col = id.wrapping_sub(COLLISION);
+        call(c, PUSH_MEM_ID, &[heap, 10]);
+        let loaded = if chunk_files() {
+            let fits = r32(data) == MAGIC_COL && chunk_fits(data, id, true);
+            if fits {
+                let contents = open_chunk(c, data, MAGIC_COL);
+                call(c, LOAD_COL_CHUNK, &[col as u64, contents, data]);
+            }
+            call(c, POP_MEM_ID, &[heap]);
+            fits
+        } else {
+            let done = call(c, LOAD_COL, &[col as u64, data, size as u64]).0;
+            call(c, POP_MEM_ID, &[heap]);
+            done & 1 != 0
+        };
+        if !loaded {
+            call(c, COL_NAME, &[col as u64]);
+            again(c, id);
+            close(c);
+            return false;
+        }
+    } else {
+        let block = id.wrapping_sub(ANIMS) as u64;
+        if r8(record(streaming(), id) + 0x19) & 0x87 == 0 && call(c, ANIMS_USED, &[block]).0 & 1 == 0 {
+            remove(c, id);
+            close(c);
+            return false;
+        }
+        call(c, PUSH_MEM_ID, &[heap, 11]);
+        if !chunk_files() {
+            call(c, LOAD_ANIM_FILE, &[stream, 1, 0]);
+        } else if r32(data) == MAGIC_ANIM && chunk_fits(data, id, true) {
+            let contents = open_chunk(c, data, MAGIC_ANIM);
+            call(c, LOAD_ANIM_BLOCK, &[block, contents, data]);
+        }
+        call(c, CREATE_ANIM_GROUPS, &[]);
+        call(c, POP_MEM_ID, &[heap]);
+    }
+    true
+}
+
+// ConvertBufferToObject(data, id): false when the file was not used (the caller then frees the buffer)
+effect!(G_4ae100, |c, a| {
+    if porttest_faked(0x4ae100, c) != 0 {
+        return;
+    }
+    let (data, id) = (a.x[0], a.w(1));
+    let entry = record(streaming(), id);
+    let size = r32(entry + 0x20).wrapping_shl(11);
+    let memory = Memory { data, length: size };
+    let desc = &memory as *const Memory as u64;
+    let stream = if chunk_files() {
+        w32(data + 4, id);
+        0
+    } else {
+        call(c, STREAM_OPEN, &[3, 1, desc]).0
+    };
+    if !convert(c, data, id, size, stream, desc) {
+        (*c).set_w(0, 0);
+        return;
+    }
+    if stream != 0 {
+        call(c, STREAM_CLOSE, &[stream, desc]);
+    }
+    // where the loaded model goes: on the loaded list unless something holds it
+    let listed = if id as i32 <= TEX_LISTS as i32 - 1 {
+        let info = model_info(id);
+        let kind = r8(info + 0x28);
+        if matches!(kind, 1 | 3 | 4) && r16(info + 0x56) & 0x10 == 0 {
+            let flags = r8(record(streaming(), id) + 0x19);
+            w8(info + 0x55, if flags & 0x10 != 0 { 0xff } else { 0 });
+        }
+        !matches!(kind, 6 | 7) && r8(entry + 0x19) & 0x83 == 0
+    } else {
+        (id >> 2 <= 0x5f4 || id >= ANIMS) && r8(entry + 0x19) & 1 == 0
+    };
+    if listed {
+        link_after(streaming() + LOADED_HEAD, entry + 8);
+    }
+    w8(entry + 0x18, 1);
+    let s = streaming();
+    let large = !chunk_files() && id.wrapping_sub(TEX_LISTS) < NUM_TEX_LISTS;
+    let bytes = r32(record(s, id) + 0x20).wrapping_shl(if large { 14 } else { 11 });
+    w32(s, r32(s).wrapping_add(bytes));
+    if !chunk_files() {
+        call(c, HEAP_FREE, &[got(SMALL_HEAP), data]);
+    }
+    (*c).set_w(0, 1);
+});

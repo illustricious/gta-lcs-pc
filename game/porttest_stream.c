@@ -8,8 +8,6 @@
 #define COUNT_OF(a) ((int)(sizeof(a) / sizeof *(a)))
 
 FAKE(5253fc, fx_note(W(0));)                                 /* CdStreamSync */
-FAKE(4a9ad0, fx_note(W(0));)                                 /* ProcessLoadingChannel */
-FAKE(4af0e8, fx_note(W(0));)                                 /* RequestModelStream */
 FAKE(2ebb5c, fx_note(W(0));)                                 /* CAnimManager::RemoveAnimBlock */
 FAKE(4ab5e4, fx_note(W(0));)                                 /* RemoveBigBuildings */
 FAKE(4ab6d8, fx_note(W(0));)                                 /* RemoveIslandsNotUsed */
@@ -20,6 +18,19 @@ FAKE(3b4c64, fx_note(W(0)); fx_note(W(1)); fx_note(W(2));)   /* CCarCtrl::AddToL
 FAKE(51f240, fx_note(c->x[0]); fx_note(W(1));)               /* CMemoryHeap::PushMemId */
 FAKE(51f244, fx_note(c->x[0]);)                              /* CMemoryHeap::PopMemId */
 FAKE(4b04ac, )                                               /* PrintRequestList */
+static uint64_t buffers_at(unsigned n);
+static uint32_t disc_position(void);
+FAKE(525288, fx_note(W(0)); fx_note(c->x[1]); fx_note(W(2)); fx_note(W(3)); c->x[0] = fx_next() % 4 == 0;) /* CdStreamRead */
+FAKE(52537c, fx_note(W(0)); static const uint32_t s[] = {0, 0, 0, 0xfa, 0xff, 3}; c->x[0] = s[fx_next() % 6];) /* status */
+FAKE(5253f0, c->x[0] = disc_position();)                      /* CdStreamGetLastPosn */
+FAKE(2e12b8, fx_note(c->x[0]); fx_note(W(1)); c->x[0] = buffers_at(fx_next());) /* cMemoryManager::Malloc */
+FAKE(3452c4, )                                                /* CPad::StopPadsShaking */
+FAKE(335d30, fx_note(c->x[0]); fx_note(W(1)); c->x[0] = fx_next() % 4 != 0;) /* CFileLoader::LoadElementFile */
+FAKE(335dc8, fx_note(c->x[0]); fx_note(W(1)); c->x[0] = fx_next() % 4 != 0;) /* LoadElementGroupFile */
+FAKE(2eae9c, fx_note(c->x[0]); fx_note(W(1)); fx_note(c->x[2]);) /* CAnimManager::LoadAnimFile */
+FAKE(2eabe8, )                                                /* CreateAnimAssocGroups */
+FAKE(2ebef4, fx_note(W(0)); fx_note(c->x[1]); fx_note(c->x[2]);) /* LoadAnimBlock */
+FAKE(381d6c, fx_note(c->x[1]); fx_note(W(2)); fx_note(W(3)); fx_note(W(4)); M64(c->x[0] + 8) = c->x[1] + 0x40;)
 FAKE(3a1420, fx_note(W(1)); fx_note(W(2)); c->x[0] = fx_next() % 4 == 0;) /* cWorldStream::pDynamic */
 
 #define NUM_INFOS 320
@@ -31,6 +42,10 @@ static uint32_t ped_groups[2 * 16];
 static uint64_t stream_ptr, world_ptr, info_ptrs[NUM_INFOS], tex_pool[4], col_pool[4], vtable[16];
 static int32_t num_infos, requested, priority, channel_error, last_deleted;
 static uint32_t size_out;
+static uint8_t chunks[4][0x200], objects[0x100], small_heap[8], cutscene, make_resources;
+static int32_t last_image;
+static uint64_t buffers_at(unsigned n) { return AT(chunks[n % 4]); }
+static uint32_t disc_position(void) { return fx_next() % 5000; }
 static uint8_t chunk_files, resource_models;
 
 /* the streaming ids the cases use: models, texture lists, collision files, animation blocks */
@@ -42,6 +57,13 @@ static void info_anim(CPU *c) {
     fx_note(0x48);
     fx_note(c->x[0]);
     c->x[0] = fx_next() % 3 ? fx_next() % 2 : 0xffffffffu;
+}
+
+static void info_chunk(CPU *c) { fx_note(0x50); fx_note(c->x[0]); fx_note(c->x[1]); fx_note(c->x[2]); }
+static void info_object(CPU *c) {
+    fx_note(0x30);
+    fx_note(c->x[0]);
+    c->x[0] = AT(objects) + 0x60 * (fx_next() % 4);
 }
 
 static void entity_delete(CPU *c) { fx_note(0x40); fx_note(c->x[0]); }
@@ -115,6 +137,36 @@ static void fill(void) {
             M16(AT(entities[p]) + i * 0x90 + 0x7c) = ids[fx_rnd(12)];
         }
     }
+    /* the disc images, the channels' buffers and chunk headers, and what ConvertBufferToObject reads */
+    last_image = fx_rnd(2);
+    M32(s + 0x303e8) = fx_rnd(4) == 0 ? 0xffffffffu : fx_rnd(3000), M32(s + 0x303ec) = fx_rnd(3000);
+    M32(s + 0x303f0) = fx_rnd(3000);
+    for (int i = 0; i < COUNT_OF(ids); i++) M32(s + ids[i] * 0x20 + 0x1c) = fx_rnd(5000);
+    M8(s + 0xf8) = fx_rnd(2); /* the player model's state, read for animation blocks */
+    if (M8(s + 0xf8) == 0) M8(s + 0xf8) = fx_rnd(4);
+    cutscene = fx_rnd(4) == 0, make_resources = fx_rnd(4) == 0;
+    M8(G_BASE + 0x9bbfe0) = fx_rnd(10) == 0;
+    static const uint32_t magics[] = {0x006d646c, 0x00746578, 0x616e696d, 0x636f6c32};
+    for (int k = 0; k < 4; k++) {
+        uint64_t b = AT(chunks[k]);
+        fx_noise(b, sizeof chunks[k]);
+        M32(b) = magics[fx_rnd(4)];
+        M32(b + 8) = fx_rnd(0x400), M32(b + 0xc) = 0x40 + fx_rnd(0x1c0), M32(b + 0x10) = 0x100 + 4 * fx_rnd(16);
+        M32(b + 0x14) = fx_rnd(8);
+        for (int i = 0x20; i < 0x100; i += 4) M32(b + i) = fx_rnd(3) == 0 ? rand() : fx_rnd(0x240);
+        for (int i = 0x100; i < 0x180; i += 4) M32(b + i) = fx_rnd(3) == 0 ? fx_rnd(0x20) : 0x20 + 4 * fx_rnd(0x80);
+    }
+    for (int k = 0; k < 2; k++) {
+        M64(AT(channels) + 0x28 * k + 8) = AT(chunks[fx_rnd(4)]);
+        M32(AT(channels) + 0x28 * k + 0x18) = fx_rnd(5000), M32(AT(channels) + 0x28 * k + 0x1c) = fx_rnd(50);
+    }
+    for (int i = 0; i < 4; i++) {
+        uint64_t o = AT(objects) + 0x60 * i;
+        M8(o) = fx_rnd(4);
+        M16(o + 0x50) = fx_rnd(2) ? 0xffff : fx_rnd(100);
+        M8(AT(anim_blocks) + i * 0x28 + 0x14) = fx_rnd(3) != 0;
+    }
+    for (int i = 0; i < NUM_INFOS; i++) M16(AT(infos[i]) + 0x56) = fx_rnd(3) == 0 ? 0x10 : 0;
     list_head = 0;
     for (int i = 0; i < 4; i++) {
         M64(AT(list_entities[i])) = AT(entity_vtable);
@@ -137,12 +189,18 @@ static void watch(void) {
     fx_watch(AT(col_entries), sizeof col_entries);
     fx_watch(AT(buffer), sizeof buffer);
     fx_watch(AT(&size_out), 4);
+    fx_watch(AT(chunks), sizeof chunks);
+    fx_watch(AT(objects), sizeof objects);
+    fx_watch(AT(anim_blocks), sizeof anim_blocks);
+    fx_watch(AT(&channel_error), 4), fx_watch(AT(&last_image), 4);
+    fx_watch(G_BASE + 0x9bbfe0, 1);
 }
 
 void porttest_stream(CPU *c) {
     static const uint32_t slots[] = {0x7f9060, 0x7f9000, 0x7f9a30, 0x7f8fa0, 0x7f8fb0, 0x7fa2f8, 0x7fc5e8, 0x7fc5d0,
                                      0x7fc5c0, 0x7fc5f8, 0x7fa928, 0x7fc600, 0x7f99d8, 0x7f9988, 0x7f8fc0,
-                                     0x7fa8a8, 0x7f9ee8, 0x7f9ef0, 0x7f9830};
+                                     0x7fa8a8, 0x7f9ee8, 0x7f9ef0, 0x7f9830,
+                                     0x7fc5f0, 0x7f8fd8, 0x7f9030, 0x7f9040};
     uint64_t values[COUNT_OF(slots)], old[COUNT_OF(slots)];
     static uint64_t info_table;
     stream_ptr = AT(stream), world_ptr = AT(world_stream), info_table = AT(info_ptrs);
@@ -158,7 +216,12 @@ void porttest_stream(CPU *c) {
     values[11] = AT(&last_deleted), values[12] = AT(&tex_pool_ptr), values[13] = AT(&col_pool_ptr);
     values[14] = AT(&anim_manager_ptr), values[15] = AT(&ped_groups_ptr);
     for (int p = 0; p < 3; p++) values[16 + p] = AT(&pool_ptrs[p]);
+    values[19] = AT(&last_image), values[20] = AT(small_heap), values[21] = AT(&cutscene);
+    values[22] = AT(&make_resources);
     for (int i = 0; i < COUNT_OF(slots); i++) old[i] = VAR(slots[i]), VAR(slots[i]) = values[i];
+    vtable[6] = rt_thunk(info_object, "stream_info_object");
+    vtable[10] = rt_thunk(info_chunk, "stream_info_chunk");
+    porttest_stream_active = 1;
     entity_vtable[8] = rt_thunk(entity_delete, "stream_entity_delete");
     vtable[3] = rt_thunk(info_remove, "stream_info_remove");
     vtable[9] = rt_thunk(info_anim, "stream_info_anim");
@@ -217,8 +280,25 @@ void porttest_stream(CPU *c) {
         RUN(4aebf0, 0, 0, 0, 0);
         RUN(4aec00, 0, 0, 0, 0);
         RUN(4b04a8, 0, 0, 0, 0);
+        /* reading and converting */
+        RUN(4af05c, 32, fx_rnd(3) ? fx_rnd(5000) : M32(AT(stream) + 0x303e8 + 4 * last_image) + (fx_rnd(2) ? M32(AT(stream) + 0x303f0) : 0), 0, 0);
+        RUN(4aedb0, 32, fx_rnd(5000), fx_rnd(2), 0);
+        porttest_streaming = AT(stream); /* RequestModelStream skips over files that RemoveModel takes away */
+        RUN(4af0e8, 0, fx_rnd(2), 0, 0);
+        porttest_streaming = 0;
+        RUN(4a9ad0, 32, fx_rnd(2), 0, 0);
+        RUN(4aacc0, 32, fx_rnd(2), 0, 0);
+        RUN(4a8318, 0, fx_rnd(2), 0, 0);
+        unsigned chunk = fx_rnd(4), any = ids[fx_rnd(COUNT_OF(ids))];
+        RUN(4adbd8, 32, AT(chunks[chunk]), ids[fx_rnd(12)], 0);
+        RUN(4ade34, 32, AT(chunks[chunk]), any, fx_rnd(2));
+        RUN(4adf38, 32, AT(chunks[chunk]), any, 0);
+        RUN(4ae01c, 32, AT(chunks[chunk]), any, 0);
+        RUN(4ae100, 32, AT(chunks[chunk]), any, 0);
+        RUN(4ae100, 32, AT(chunks[chunk]), ids[fx_rnd(12)], 0);
     }
-    porttest_real = 0;
+    porttest_real = 0, porttest_stream_active = 0;
+    M8(G_BASE + 0x9bbfe0) = 0;
     for (int i = 0; i < COUNT_OF(slots); i++) VAR(slots[i]) = old[i];
     rt_log("porttest: streaming done, %d mismatches\n", fx.failures - before);
 }

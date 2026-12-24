@@ -206,6 +206,9 @@ effect!(G_4bb70c, |c, a| {
 
 // LoadTexList(slot, stream)
 effect!(G_4bb7e0, |c, a| {
+    if crate::porttest_stream_faked(0x4bb7e0, c) != 0 {
+        return;
+    }
     let entry = entry_of(a.w(0));
     let stream = a.x[1];
     let done = if stream == 0 {
@@ -226,6 +229,9 @@ effect!(G_4bb7e0, |c, a| {
 
 // LoadTexList(slot, list in a chunk, chunk)
 effect!(G_4bb908, |c, a| {
+    if crate::porttest_stream_faked(0x4bb908, c) != 0 {
+        return;
+    }
     let entry = entry_of(a.w(0));
     w64(entry, a.x[1]);
     if call(c, STRNCASECMP, &[entry.wrapping_add(0xc), G + SPLASH_PREFIX, 5]).0 as u32 != 0 {
@@ -260,6 +266,9 @@ effect!(G_4bbaa0, |c, a| {
 
 // SetCurrentTexList(slot)
 effect!(G_4bbb30, |c, a| {
+    if crate::porttest_stream_faked(0x4bbb30, c) != 0 {
+        return;
+    }
     let entry = entry_of(a.w(0));
     w64(got(CURRENT_NAME), entry.wrapping_add(0xc));
     let result = call(c, SET_CURRENT, &[r64(entry)]).0;

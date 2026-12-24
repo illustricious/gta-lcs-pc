@@ -5,9 +5,9 @@ Status on 24 December 2026. The numbers come from `tools/rust_progress.py`; the 
 
 | | Rewritten | Total |
 | --- | --- | --- |
-| Game logic functions (`C*` / `c*` classes) | 1,186 (25.9%) | 4,588 |
-| Game logic instructions | 63,783 (11.7%) | 543,463 |
-| All named functions (RenderWare and libraries included) | 1,213 (9.5%) | 12,760 |
+| Game logic functions (`C*` / `c*` classes) | 1,197 (26.1%) | 4,588 |
+| Game logic instructions | 65,546 (12.1%) | 543,463 |
+| All named functions (RenderWare and libraries included) | 1,224 (9.6%) | 12,760 |
 
 The instruction share is the better measure of the work left: most ported functions so far are the small ones.
 
@@ -18,7 +18,7 @@ machine code left. It gets there in four stages, and the game stays playable aft
 
 ## Stage 1: game logic, function by function (in progress)
 
-3,402 functions are left. Each batch is a set of whole classes, so that their tests can share fake objects.
+3,391 functions are left. Each batch is a set of whole classes, so that their tests can share fake objects.
 
 | Batch | Classes | Functions left | Why here |
 | --- | --- | --- | --- |
@@ -36,7 +36,8 @@ machine code left. It gets there in four stages, and the game stays playable aft
 3. Write random tests in `game/porttest_*.c` that run original and port on the same memory, with callees replaced by
    recorders.
 4. Break a value on purpose and check that the test reports it. A test that stays silent proves nothing.
-5. Run with `LCS_RS_VERIFY=1` and `LCS_PORT_TEST=1`, then normal runs.
+5. Run once with `LCS_RS_VERIFY=1` and `LCS_PORT_TEST=1` (60 frames are enough), then three scripted gameplay runs:
+   two with `LCS_RS_VERIFY=1` and one without. Three are enough; do more only to chase a crash.
 6. Play it. Scripted runs do not walk or drive.
 
 ### Known gaps
@@ -49,6 +50,8 @@ machine code left. It gets there in four stages, and the game stays playable aft
   `CMatrix * CVector`; 0 of 10 runs without them did. A play test on Windows was fine; cause unknown.
 - CStreaming eviction (which models and texture lists are thrown out, and the loaded vehicle ring) is ported too:
   port tests 0 mismatches, 10 verified and 3 plain scripted runs clean on Windows. Not yet played by a person.
+- CStreaming reading and converting (next file, channels, load all, buffer to object) is ported: port tests
+  0 mismatches, 5 verified and 1 plain scripted runs clean on Windows. Not yet played by a person.
 
 ## Stage 2: the engine's own types
 
