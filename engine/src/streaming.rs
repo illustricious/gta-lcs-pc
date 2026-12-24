@@ -7,7 +7,7 @@
 //! Ids below 0x1324 are models, the next 0x4b0 are texture lists, then 15 collision files, then animation blocks.
 
 use crate::cpu::Cpu;
-use crate::guest::{call, call_ptr};
+use crate::guest::{call, call_ptr, fma, fmax};
 use crate::mem::*;
 
 // globals, as GOT slots
@@ -54,6 +54,7 @@ const PED_GROUPS: u64 = 0x7fa8a8; // CPopulation::ms_pPedGroups: 16 model ids pe
 const BUILDING_POOL: u64 = 0x7f9ee8;
 const TREADABLE_POOL: u64 = 0x7f9ef0;
 const DUMMY_POOL: u64 = 0x7f9830;
+const OBJECT_POOL: u64 = 0x7f9a40;
 const MAIN_HEAP: u64 = 0x7f9858; // gMainHeap
 const UNREGISTER_INSTANCE: u64 = 0x7f9868;
 
@@ -521,6 +522,9 @@ effect!(G_4aa9f8, |c, a| {
 
 // RemoveAllUnusedModels()
 effect!(G_4a6d88, |c, a| {
+    if porttest_faked(0x4a6d88, c) != 0 {
+        return;
+    }
     for _ in 0..20 {
         call(c, REMOVE_LOADED_VEHICLE, &[]);
     }
@@ -1677,4 +1681,423 @@ effect!(G_4ae100, |c, a| {
         call(c, HEAP_FREE, &[got(SMALL_HEAP), data]);
     }
     (*c).set_w(0, 1);
+});
+
+// ---- throwing out buildings and objects, and loading what is around a position ----
+
+const SECTORS: u64 = 0x7f9838; // CWorld::ms_aSectors: 100 x 100 of 0x58 bytes, entity lists
+const SCAN_CODE: u64 = 0x7f9e10; // CWorld::ms_nCurrentScanCode
+const DISABLE_STREAMING: u64 = 0x7f9178; // CStreaming::ms_disableStreaming
+const FLUSH_REQUESTS: u64 = 0x4a695c;
+const DELETE_ALL_OBJECTS: u64 = 0x4a6a20;
+const REMOVE_UNUSED_MODELS: u64 = 0x4a6d88;
+const FIND_PLAYER_PED: u64 = 0x354150;
+const IS_VISIBLE: u64 = 0x331bf0; // CEntity::IsVisible
+const TIME_IN_RANGE: u64 = 0x32ea2c; // CClock::GetIsTimeInRange(on, off)
+const LARGEST_LOD: u64 = 0x496d80; // CSimpleModelInfo::GetLargestLodDistance
+const INSTANCE_SECTOR: u64 = 0x4aa76c;
+
+const KEPT: u64 = 0x4_8000_0000; // entity flags (+0x58) of what the world never throws out
+const BUILDING_SIZE: u64 = 0x90; // a pool slot of buildings, treadables and dummies
+const OBJECT_SIZE: u64 = 0x270;
+
+/// The used slots of an entity pool, from the last one down. Slot 0 is never visited.
+unsafe fn each_slot(pool_slot: u64, size: u64, mut body: impl FnMut(u64)) {
+    let pool = r64(got(pool_slot));
+    let n = r32(pool + 0x10);
+    if n < 2 {
+        return;
+    }
+    for i in (1..n as i32).rev() {
+        if (r8(r64(pool + 8).wrapping_add(i as i64 as u64)) as i8) < 0 {
+            continue;
+        }
+        let entity = r64(pool).wrapping_add((i as i64 as u64).wrapping_mul(size));
+        if entity != 0 {
+            body(entity);
+        }
+    }
+}
+
+#[inline]
+unsafe fn model_of(entity: u64) -> u32 {
+    ri16(entity + 0x7c) as i32 as u32
+}
+
+/// The entity's virtual DeleteRwObject.
+unsafe fn delete_object(c: *mut Cpu, entity: u64) {
+    call_ptr(c, r64(r64(entity) + 0x40), &[entity]);
+}
+
+/// Delete the entity's object, and remove its model when nothing else refers to it.
+unsafe fn throw_out(c: *mut Cpu, entity: u64) {
+    let info = model_info(model_of(entity));
+    delete_object(c, entity);
+    if r16(info + 0x3c) == 0 {
+        remove(c, model_of(entity));
+    }
+}
+
+// RemoveBigBuildings(level)
+effect!(G_4ab5e4, |c, a| {
+    if porttest_faked(0x4ab5e4, c) != 0 {
+        return;
+    }
+    let level = a.w(0);
+    each_slot(BUILDING_POOL, BUILDING_SIZE, |e| {
+        let flags = r64(e + 0x58);
+        if flags & 0x80_0000 != 0 && r8(e + 0x7e) as u32 == level && flags & 0x4_0000_0000 == 0 {
+            throw_out(c, e);
+        }
+    });
+});
+
+// RemoveBuildings(level)
+effect!(G_4aafe4, |c, a| {
+    if porttest_faked(0x4aafe4, c) != 0 {
+        return;
+    }
+    let level = a.w(0);
+    let ours = |e: u64| r8(e + 0x7e) as u32 == level && r8(e + 0x5c) & 4 == 0;
+    for pool in [BUILDING_POOL, TREADABLE_POOL] {
+        each_slot(pool, BUILDING_SIZE, |e| {
+            if ours(e) {
+                throw_out(c, e);
+            }
+        });
+    }
+    each_slot(OBJECT_POOL, OBJECT_SIZE, |e| {
+        if ours(e) && r8(e + 0x1f4) == 1 {
+            throw_out(c, e);
+        }
+    });
+    each_slot(DUMMY_POOL, BUILDING_SIZE, |e| {
+        if ours(e) {
+            throw_out(c, e);
+        }
+    });
+});
+
+// RemoveBuildingsNotInArea(area): the objects only, their models stay
+effect!(G_4ab328, |c, a| {
+    let area = a.w(0);
+    let elsewhere = |e: u64| {
+        let own = r8(e + 0x7f) as u32;
+        r64(e + 0x70) != 0 && own != 13 && own != area
+    };
+    for pool in [BUILDING_POOL, TREADABLE_POOL] {
+        each_slot(pool, BUILDING_SIZE, |e| {
+            if !elsewhere(e) {
+                return;
+            }
+            let mut flags = r64(e + 0x58);
+            if flags & 0x180_0000 == 0x80_0000 {
+                return;
+            }
+            if flags & 0x80_0000 != 0 {
+                request(c, model_of(e), 0);
+                flags = r64(e + 0x58);
+            }
+            if flags & 0x4_0000_0000 == 0 {
+                delete_object(c, e);
+            }
+        });
+    }
+    each_slot(OBJECT_POOL, OBJECT_SIZE, |e| {
+        if elsewhere(e) && r8(e + 0x5c) & 4 == 0 && r8(e + 0x1f4) == 1 {
+            delete_object(c, e);
+        }
+    });
+    each_slot(DUMMY_POOL, BUILDING_SIZE, |e| {
+        if elsewhere(e) && r8(e + 0x5c) & 4 == 0 {
+            delete_object(c, e);
+        }
+    });
+});
+
+// RemoveIslandsNotUsed(level): the island models (five LODs and seas) that this level does not show
+effect!(G_4ab6d8, |c, a| {
+    if porttest_faked(0x4ab6d8, c) != 0 {
+        return;
+    }
+    const IDS: u64 = 0x304f8; // five model ids, then the five buildings that use them
+    const FOUND: u64 = 0x30510;
+    let s = streaming();
+    let mut first = r64(s + FOUND);
+    if first == 0 {
+        each_slot(BUILDING_POOL, BUILDING_SIZE, |e| {
+            let id = ri16(e + 0x7c) as i32 as u32;
+            if let Some(k) = (0..5).find(|&k| r32(s + IDS + 4 * k) == id) {
+                w64(s + FOUND + 8 * k, e);
+                if k == 0 {
+                    first = e;
+                }
+            }
+        });
+    }
+    let list: &[u64] = match a.w(0) {
+        1 => &[0, 2, 4],
+        2 => &[1, 2, 3],
+        3 => &[3, 4, 1],
+        _ => &[0, 1, 2, 3, 4],
+    };
+    for &k in list {
+        let e = if k == 0 { first } else { r64(streaming() + FOUND + 8 * k) };
+        if e != 0 && r8(e + 0x5c) & 4 == 0 {
+            delete_object(c, e);
+            remove(c, model_of(e));
+        }
+    }
+});
+
+/// Delete the objects of everything on one entity list that the world may throw out.
+unsafe fn delete_list(c: *mut Cpu, mut node: u64) {
+    while node != 0 {
+        let entity = r64(node);
+        node = r64(node + 0x10);
+        if r64(entity + 0x58) & KEPT == 0 {
+            delete_object(c, entity);
+        }
+    }
+}
+
+/// The building, treadable, object and dummy lists of one sector.
+unsafe fn delete_sector(c: *mut Cpu, sector: u64) {
+    for list in [0, 8, 0x18, 0x20, 0x48, 0x50] {
+        delete_list(c, r64(r64(got(SECTORS)) + sector * 0x58 + list));
+    }
+}
+
+// DeleteAllRslObjects()
+effect!(G_4a6a20, |c, a| {
+    if porttest_faked(0x4a6a20, c) != 0 {
+        return;
+    }
+    for y in 0..100u64 {
+        for x in 0..100u64 {
+            delete_sector(c, x * 100 + y);
+        }
+    }
+});
+
+/// The sector coordinate of a world coordinate: 40 m squares, the origin at 50.
+#[inline]
+fn sector_of(v: f32) -> i32 {
+    (v / 40.0 + 50.0) as i32
+}
+
+// DeleteRslObjectsAfterDeath(position): everything more than three sectors away
+effect!(G_4a7df8, |c, a| {
+    if porttest_faked(0x4a7df8, c) != 0 {
+        return;
+    }
+    let (px, py) = (sector_of(rf32(a.x[0])), sector_of(rf32(a.x[0] + 4)));
+    let near = |d: i32| (d as f32).abs() <= 3.0;
+    for i in 0..100i32 {
+        for j in 0..100i32 {
+            if !near(px.wrapping_sub(i)) && !near(py.wrapping_sub(j)) {
+                delete_sector(c, (j * 100 + i) as u64);
+            }
+        }
+    }
+});
+
+// DeleteRslObjectsInOverlapSectorList(list, x, y): what stands two or more sectors away from (x, y)
+effect!(G_4a7d10, |c, a| {
+    let (x, y) = (a.w(1) as i32, a.w(2) as i32);
+    let mut node = r64(a.x[0]);
+    while node != 0 {
+        let entity = r64(node);
+        node = r64(node + 0x10);
+        if r64(entity + 0x70) == 0 || r64(entity + 0x58) & KEPT != 0 {
+            continue;
+        }
+        if sector_of(rf32(entity + 0x40)).wrapping_sub(x).wrapping_abs() >= 2 {
+            delete_object(c, entity);
+            return; // as the original does: far in x ends the walk, far in y does not
+        }
+        if sector_of(rf32(entity + 0x44)).wrapping_sub(y).wrapping_abs() >= 2 {
+            delete_object(c, entity);
+        }
+    }
+});
+
+/// Is the model of this entity loaded?
+unsafe fn loaded(entity: u64) -> bool {
+    r64(record(streaming(), model_of(entity)) + 8) != 0
+}
+
+/// The two memory savers: throw out the objects of a list that `unwanted` picks. With `all` 0 the first model removed
+/// ends the walk, and the result is 1.
+unsafe fn save_memory(c: *mut Cpu, list: u64, all: u32, mut unwanted: impl FnMut(u64) -> bool) -> u64 {
+    let mut node = r64(list);
+    while node != 0 {
+        let entity = r64(node);
+        node = r64(node + 0x10);
+        if r64(entity + 0x58) & KEPT != 0 || r64(entity + 0x70) == 0 || !unwanted(entity) {
+            continue;
+        }
+        let id = model_of(entity);
+        delete_object(c, entity);
+        if r16(model_info(id) + 0x3c) == 0 {
+            remove(c, id);
+            if all == 0 {
+                return 1;
+            }
+        }
+    }
+    0
+}
+
+// DeleteRslObjectsBehindCameraInSectorList(list, all)
+effect!(G_4ad3b0, |c, a| {
+    let result = save_memory(c, a.x[0], a.w(1), |e| loaded(e) && r64(call(c, FIND_PLAYER_PED, &[]).0 + 0x5f0) != e);
+    (*c).x[0] = result;
+});
+
+// DeleteRslObjectsNotInFrustumInSectorList(list, all)
+effect!(G_4ad5ac, |c, a| {
+    let result = save_memory(c, a.x[0], a.w(1), |e| {
+        (call(c, IS_VISIBLE, &[e]).0 & 1 == 0 || r8(e + 0x5d) & 8 != 0) && loaded(e)
+    });
+    (*c).x[0] = result;
+});
+
+/// Create the objects of a list's entities whose model the world stream does not draw itself.
+unsafe fn instance_list(c: *mut Cpu, list: u64) {
+    let mut node = r64(list);
+    while node != 0 {
+        let entity = r64(node);
+        node = r64(node + 0x10);
+        if r64(entity + 0x70) != 0 {
+            continue;
+        }
+        let ws = r64(got(WORLD_STREAM));
+        if r64(ws + 0x18) != 0 && call(c, PDYNAMIC, &[ws, model_of(entity) as u64, 0]).0 != 0 {
+            continue;
+        }
+        call_ptr(c, r64(r64(entity) + 0x38), &[entity]);
+    }
+}
+
+// InstanceLoadedModelsInSectorList(list)
+effect!(G_4aa76c, |c, a| {
+    if porttest_faked(0x4aa76c, c) != 0 {
+        return;
+    }
+    if r64(got(WORLD_STREAM)) == 0 {
+        // the world stream does not exist yet: the original creates it
+        extern "C" {
+            fn G_4aa76c_orig(c: *mut Cpu);
+        }
+        G_4aa76c_orig(c);
+        return;
+    }
+    instance_list(c, a.x[0]);
+});
+
+// InstanceLoadedModels(position): the sectors up to 80 m around
+effect!(G_4aa624, |c, a| {
+    let (x, y) = (rf32(a.x[0]), rf32(a.x[0] + 4));
+    let (x0, x1) = (sector_of(x + -80.0).max(0), sector_of(x + 80.0).min(99));
+    let (y0, y1) = (sector_of(y + -80.0).max(0), sector_of(y + 80.0).min(99));
+    if y0 > y1 {
+        return;
+    }
+    for row in y0..=y1 {
+        for column in x0..=x1 {
+            let sector = (row as u32).min(99) as u64 * 100 + (column as u32).min(99) as u64;
+            for list in [0x18, 0x48] {
+                call(c, INSTANCE_SECTOR, &[r64(got(SECTORS)) + sector * 0x58 + list]);
+            }
+        }
+    }
+});
+
+/// The next entity of a list that has not been seen in this scan and can be instanced, with its model info.
+unsafe fn next_wanted(c: *mut Cpu, node: &mut u64) -> Option<(u64, u64)> {
+    while *node != 0 {
+        let entity = r64(*node);
+        let scan = r16(got(SCAN_CODE));
+        *node = r64(*node + 0x10);
+        if r16(entity + 0x78) == scan {
+            continue;
+        }
+        let flags = r64(entity + 0x58);
+        w16(entity + 0x78, scan);
+        if flags & 0x2010_8008_0000 != 0x8_0000 {
+            continue;
+        }
+        let info = model_info(model_of(entity));
+        // a model shown only at some hours
+        if r8(info + 0x28) == 3 && call(c, TIME_IN_RANGE, &[r32(info + 0x60) as u64, r32(info + 0x64) as u64]).0 & 1 == 0 {
+            continue;
+        }
+        return Some((entity, info));
+    }
+    None
+}
+
+// ProcessEntitiesInSectorList(list, flags): request every model
+effect!(G_4aa0d8, |c, a| {
+    let mut node = r64(a.x[0]);
+    while let Some((entity, _)) = next_wanted(c, &mut node) {
+        request(c, model_of(entity), a.w(1));
+    }
+});
+
+// ProcessEntitiesInSectorList(list, flags, x, y, min x, min y, max x, max y): request the models that are in the
+// rectangle and near enough to be seen
+effect!(G_4aa1b0, |c, a| {
+    let (x, y, min_x, min_y, max_x, max_y) = (a.s(0), a.s(1), a.s(2), a.s(3), a.s(4), a.s(5));
+    let mut node = r64(a.x[0]);
+    while let Some((entity, info)) = next_wanted(c, &mut node) {
+        let distance = call(c, LARGEST_LOD, &[info]).1;
+        let ex = rf32(entity + 0x40);
+        if !(ex > min_x && ex < max_x) {
+            continue;
+        }
+        let ey = rf32(entity + 0x44);
+        if !(ey > min_y && ey < max_y) {
+            continue;
+        }
+        let (dx, dy) = (x - ex, y - ey);
+        if fma(dx, dx, dy * dy) < fmax(distance * distance, 6400.0) {
+            request(c, model_of(entity), a.w(1));
+        }
+    }
+});
+
+// ReInit()
+effect!(G_4a67a0, |c, a| {
+    call(c, FLUSH_REQUESTS, &[]);
+    call(c, DELETE_ALL_OBJECTS, &[]);
+    for id in 0..TEX_LISTS {
+        if model_info(id) == 0 {
+            continue;
+        }
+        let flags = record(streaming(), id) + 0x19;
+        w8(flags, r8(flags) & !2);
+        // twice: drop the "needed by" bits 0x80 and 1, then 2 and 1 (already clear), and let go of what is left free
+        for (pass, held) in [0x81u8, 3].into_iter().enumerate() {
+            let ped = r8(model_info(id) + 0x28) == 6;
+            if !ped {
+                let s = streaming();
+                let e = record(s, id);
+                if r8(e + 0x19) & held == 0 {
+                    if r8(e + 0x18) != 1 {
+                        remove(c, id);
+                    } else if r64(e + 8) == 0 {
+                        link_after(s + LOADED_HEAD, e + 8);
+                    }
+                }
+            }
+            if pass == 0 {
+                let flags = record(streaming(), id) + 0x19;
+                w8(flags, r8(flags) & 0x7f);
+            }
+        }
+    }
+    call(c, REMOVE_UNUSED_MODELS, &[]);
+    w8(got(DISABLE_STREAMING), 0);
 });

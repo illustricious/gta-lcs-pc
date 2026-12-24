@@ -596,3 +596,10 @@ register functions that the older tests replace.
 `LoadAllRequestedModels`, retrying after an error, and turning a read buffer into a model, texture list, collision
 file or animation block (from a stream or a relocatable chunk). Tested by `game/porttest_stream.c`; nine deliberate
 mistakes were all reported (the image offset one only after the test learned to hit the exact boundaries).
+
+## CStreaming: buildings, objects and surroundings
+
+14 more functions in `streaming.rs`: throwing out buildings and objects (by level, by area, by distance from the camera
+or the player, everything), the island models, `ReInit`, and requesting or creating what is around a position. Tested by
+`game/porttest_world.c`. Kept as in the original: `DeleteRslObjectsInOverlapSectorList` stops after the first object that
+is far in x, but goes on after one that is far in y.

@@ -5,9 +5,9 @@ Status on 24 December 2026. The numbers come from `tools/rust_progress.py`; the 
 
 | | Rewritten | Total |
 | --- | --- | --- |
-| Game logic functions (`C*` / `c*` classes) | 1,197 (26.1%) | 4,588 |
-| Game logic instructions | 65,546 (12.1%) | 543,463 |
-| All named functions (RenderWare and libraries included) | 1,224 (9.6%) | 12,760 |
+| Game logic functions (`C*` / `c*` classes) | 1,211 (26.4%) | 4,588 |
+| Game logic instructions | 67,036 (12.3%) | 543,463 |
+| All named functions (RenderWare and libraries included) | 1,238 (9.7%) | 12,760 |
 
 The instruction share is the better measure of the work left: most ported functions so far are the small ones.
 
@@ -67,6 +67,8 @@ changed (`--force-lift` translates anyway).
   port tests 0 mismatches, 10 verified and 3 plain scripted runs clean on Windows. Not yet played by a person.
 - CStreaming reading and converting (next file, channels, load all, buffer to object) is ported: port tests
   0 mismatches, 5 verified and 1 plain scripted runs clean on Windows. Not yet played by a person.
+- CStreaming building and object removal and loading around a position is ported: port tests 0 mismatches, scripted
+  runs on Windows. Not yet played by a person.
 
 ## Stage 2: the engine's own types
 

@@ -9,9 +9,6 @@
 
 FAKE(5253fc, fx_note(W(0));)                                 /* CdStreamSync */
 FAKE(2ebb5c, fx_note(W(0));)                                 /* CAnimManager::RemoveAnimBlock */
-FAKE(4ab5e4, fx_note(W(0));)                                 /* RemoveBigBuildings */
-FAKE(4ab6d8, fx_note(W(0));)                                 /* RemoveIslandsNotUsed */
-FAKE(4aafe4, fx_note(W(0));)                                 /* RemoveBuildings */
 FAKE(4af920, fx_note(W(0)); fx_note(c->x[1]); fx_note(W(2));) /* RequestSpecialModel */
 FAKE(3b4ccc, fx_note(W(0)); fx_note(W(1));)                  /* CCarCtrl::RemoveFromLoadedVehicleArray */
 FAKE(3b4c64, fx_note(W(0)); fx_note(W(1)); fx_note(W(2));)   /* CCarCtrl::AddToLoadedVehicleArray */

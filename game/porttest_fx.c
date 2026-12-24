@@ -26,6 +26,8 @@ int porttest_faked(uint32_t address, CPU *c) {
     if (!fx.on || address == porttest_real) return 0;
     fx_note(address);
     if (address == 0x4a981c || address == 0x4ad86c) fx_note((uint32_t)c->x[0]);
+    if (address == 0x4ab5e4 || address == 0x4ab6d8 || address == 0x4aafe4) fx_note((uint32_t)c->x[0]);
+    if (address == 0x4a7df8 || address == 0x4aa76c) fx_note(c->x[0]); /* a position, a list */
     if (address == 0x4aa318) fx_note((uint32_t)c->x[0]), fx_note((uint32_t)c->x[1]);
     if (address == 0x4af0e8) fx_note((uint32_t)c->x[0]);       /* RequestModelStream */
     if (address == 0x4aacc0) fx_note((uint32_t)c->x[0] & 1);   /* LoadAllRequestedModels */
