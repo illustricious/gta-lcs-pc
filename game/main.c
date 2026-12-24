@@ -919,6 +919,7 @@ int main(int argc, char **argv) {
     }
     rt_init(lib_dir);
     { void engine_init(void); engine_init(); } /* Rust engine ports (engine) */
+    { void rs_ports_off(void); rs_ports_off(); } /* LCS_RS_OFF: run chosen originals instead (ports_off.c) */
     cpu = rt_cpu();
     if (watchdog) { void rt_watchdog(unsigned); rt_watchdog((unsigned)watchdog); }
     rt_run_init_arrays();

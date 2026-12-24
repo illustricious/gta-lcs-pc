@@ -12,26 +12,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / '.tools' / 'py'))
+sys.path.insert(0, str(ROOT))
+from build import ported_addresses  # noqa: E402
 from elftools.elf.elffile import ELFFile  # noqa: E402
 
 LIB = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'local/extracted/split_config.arm64_v8a/lib/arm64-v8a/libGame.so'
 GAME = re.compile(r'^_ZN\d+([Cc][A-Z]\w*)')  # C*/c* engine classes = game code
 
 
-# Exported from Rust but only wrapping the recompiled original (CCamera::Process, the CHud draw parts, wheel forces): not rewritten.
-WRAPPERS = {0x463948, 0x46585c, 0x328188, 0x4a4408, 0x4a3c40, 0x483a98, 0x47db64, 0x483db0, 0x482950, 0x482b48, 0x483364, 0x4f7414, 0x4f7aa4}
-
-
 def main():
-    ported = set()
-    for rs in (ROOT / 'engine' / 'src').rglob('*.rs'):
-        src = rs.read_text()
-        ported |= {int(a, 16) for a in re.findall(r'(?:extern "C" fn |vector_result!\(|physical!\(|query!\(|change!\(|change_at!\(|out16!\(|scalar!\(|no_return!\(|with_result!\(|velocity_callback!\(|query32!\(|query_ptr!\(|indexed!\(|single!\(|count!\(|total!\(|create!\(|set!\(|add!\(|effect!\(|get!\(|is_model!\(|flag!\(|required!\(|query64!\()\s*G_([0-9a-f]+)[(,]', src)}
-        for body in re.findall(r'\bempty!\((.*?)\);', src, re.S):  # pairs of port and original
-            ported |= {int(a, 16) for a in re.findall(r'G_([0-9a-f]+) G_', body)}
-        for body in re.findall(r'\brc_write! \{(.*?)\n\}', src, re.S):  # port: size, class
-            ported |= {int(a, 16) for a in re.findall(r'G_([0-9a-f]+):', body)}
-    ported -= WRAPPERS
+    ported = ported_addresses()
     elf = ELFFile(open(LIB, 'rb'))
     text = elf.get_section_by_name('.text')['sh_size'] // 4
     funcs = {}

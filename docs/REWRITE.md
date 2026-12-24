@@ -40,6 +40,21 @@ machine code left. It gets there in four stages, and the game stays playable aft
    two with `LCS_RS_VERIFY=1` and one without. Three are enough; do more only to chase a crash.
 6. Play it. Scripted runs do not walk or drive.
 
+Two or three batches may be written before checking: port tests report mismatches by address, so they still say which
+function is wrong. Keep one commit per batch. For a crash or a fault seen only in play, turn ports off without
+rebuilding with `LCS_RS_OFF` (`game/ports_off.c`): addresses, `@file` or `all`. `python tools/ports_of.py <commit>`
+prints the ports of a batch:
+
+```powershell
+$env:LCS_RS_OFF = python tools\ports_of.py 8587025; build\lcs.exe
+```
+
+If the fault goes away, halve the list until one port is left. This only helps with faults that can be repeated. A
+port that another port calls directly in Rust, not through `guest::call`, stays on.
+
+`build.py` translates a library again only when the library, the translator, `game/patches.toml` or its entry list
+changed (`--force-lift` translates anyway).
+
 ### Known gaps
 
 - Functions skipped in ported classes are listed in [engine/README.md](../engine/README.md).
