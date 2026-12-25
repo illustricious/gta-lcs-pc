@@ -11,6 +11,7 @@ static size_t total;
 uint32_t porttest_real;
 int porttest_stream_active;
 uint64_t porttest_ltm;
+int porttest_area_active;
 int porttest_rsl_active;
 int porttest_stream_faked(uint32_t address, CPU *c) {
     if (!fx.on || !porttest_stream_active) return 0;
@@ -26,11 +27,33 @@ uint64_t porttest_releases; /* reference count that such a removal drops to 0 */
 uint64_t porttest_streaming; /* when set, a faked RemoveModel also takes the record off the loaded list */
 int porttest_faked(uint32_t address, CPU *c) {
     if (!fx.on || address == porttest_real) return 0;
+    /* these have tests of their own elsewhere: replaced only while porttest_area runs */
+    if (!porttest_area_active && (address == 0x3cddc8 || address == 0x373250 || address == 0x35dc00 ||
+                                  address == 0x3bc824 || address == 0x507e6c)) return 0;
     fx_note(address);
     if (address == 0x4a981c || address == 0x4ad86c) fx_note((uint32_t)c->x[0]);
     if (address == 0x4ab5e4 || address == 0x4ab6d8 || address == 0x4aafe4) fx_note((uint32_t)c->x[0]);
     if (address == 0x4a7df8 || address == 0x4aa76c) fx_note(c->x[0]); /* a position, a list */
     if (address == 0x51a5bc) fx_note(c->x[0]), c->x[0] = porttest_ltm;
+    /* CWorld's areas and ground height (porttest_area.c) */
+    if (address == 0x373250 || address == 0x3bc824) fx_note(c->x[0]);
+    if (address == 0x35dc00) fx_note(c->x[0]), fx_note(c->x[1]);
+    if (address == 0x507e6c) fx_note((uint32_t)c->x[0]);
+    if (address == 0x37e188 || address == 0x37e414) {
+        fx_note(c->x[0]);
+        for (int i = 0; i < (address == 0x37e188 ? 8 : 4); i++) fx_note(*(uint32_t *)&c->v[i].f[0]);
+    }
+    if (address == 0x3cddc8) { /* FindNodeClosestToCoors */
+        fx_bytes(c->x[1], 16);
+        for (int i = 2; i < 7; i++) fx_note((uint32_t)c->x[i]);
+        fx_note(*(uint32_t *)&c->v[0].f[0]);
+        c->x[0] = fx_next() % 8;
+    }
+    if (address == 0x37ba70) { /* FindGroundZFor3DCoord */
+        for (int i = 0; i < 3; i++) fx_note(*(uint32_t *)&c->v[i].f[0]);
+        M8(c->x[0]) = fx_next() % 5 != 0;
+        c->v[0].f[0] = c->v[2].f[0] + (float)((int)(fx_next() % 17) - 8) * 0.5f;
+    }
     if (address == 0x4aa318) fx_note((uint32_t)c->x[0]), fx_note((uint32_t)c->x[1]);
     if (address == 0x4af0e8) fx_note((uint32_t)c->x[0]);       /* RequestModelStream */
     if (address == 0x4aacc0) fx_note((uint32_t)c->x[0] & 1);   /* LoadAllRequestedModels */

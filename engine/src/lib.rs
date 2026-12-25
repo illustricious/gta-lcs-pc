@@ -101,6 +101,7 @@ extern "C" {
 mod radar_state; // CRadar: blips, map tiles, camera angle
 mod radar_draw; // CRadar: drawing
 mod rsl; // RslMatrix, RslNode
+mod worldarea; // CWorld: areas and ground height
 mod wanted; // CWanted
 mod weather; // CWeather
 pub mod verify;

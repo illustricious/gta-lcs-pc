@@ -120,6 +120,9 @@ pub unsafe extern "C" fn G_37359c(c: *mut Cpu) {
 // CWorld::Remove(CEntity *)
 #[no_mangle]
 pub unsafe extern "C" fn G_373250(c: *mut Cpu) {
+    if porttest_faked(0x373250, c) != 0 {
+        return;
+    }
     let e = (*c).x[0];
     let mut flags = r64(e + 0x58);
     if flags & 0xc == 4 {
@@ -309,4 +312,8 @@ pub unsafe extern "C" fn G_332418(c: *mut Cpu) {
             node = next;
         }
     });
+}
+
+extern "C" {
+    fn porttest_faked(address: u32, c: *mut Cpu) -> i32;
 }

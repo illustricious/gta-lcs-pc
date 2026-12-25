@@ -249,7 +249,11 @@ effect!(G_507b5c, |c, a| {
     (*c).x[0] = slot as u64;
 });
 // RemoveDetonatorProjectiles(int)
-effect!(G_507e6c, |c, a| { remove_detonators(c, a.w(0)) });
+effect!(G_507e6c, |c, a| {
+    if porttest_faked(0x507e6c, c) == 0 {
+        remove_detonators(c, a.w(0))
+    }
+});
 // RemoveProjectile(CProjectileInfo *, CProjectile *)
 effect!(G_507f34, |c, a| { remove_projectile(c, a.x[0], a.x[1]) });
 // RemoveNotAdd(CEntity *, eWeaponType, CVector)
@@ -269,3 +273,7 @@ effect!(G_5087ac, |c, a| {
 });
 // RemoveAllProjectilesOwnedBy(CEntity *)
 effect!(G_508854, |c, a| { remove_owned_by(c, a.x[0]) });
+
+extern "C" {
+    fn porttest_faked(address: u32, c: *mut Cpu) -> i32;
+}

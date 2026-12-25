@@ -264,7 +264,15 @@ unsafe fn find_closest(this: u64, pos: u64, ty: u32, max: f32, filter: Filter) -
     found
 }
 
-change!(G_3cddc8, G_3cddc8_orig, W0, |a| [], |c| {
+// FindNodeClosestToCoors (a port test of a caller replaces it with a recorder)
+#[no_mangle]
+pub unsafe extern "C" fn G_3cddc8(c: *mut Cpu) {
+    if porttest_faked(0x3cddc8, c) != 0 {
+        return;
+    }
+    find_node_checked(c);
+}
+change!(find_node_checked, G_3cddc8_orig, W0, |a| [], |c| {
     let filter = Filter::from_bits(c.w(3), c.w(4), c.w(5), c.w(6));
     let r = find_closest(c.x[0], c.x[1], c.w(2), c.s(0), filter);
     c.set_w(0, r as u32);
@@ -2001,3 +2009,7 @@ effect!(G_3d1474, |c, a| {
         arrange(r64(got(GOT_INFO_CARS)), n, a.x[31] - 0x20);
     }
 });
+
+extern "C" {
+    fn porttest_faked(address: u32, c: *mut Cpu) -> i32;
+}

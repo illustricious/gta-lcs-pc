@@ -5,9 +5,9 @@ Status on 24 December 2026. The numbers come from `tools/rust_progress.py`; the 
 
 | | Rewritten | Total |
 | --- | --- | --- |
-| Game logic functions (`C*` / `c*` classes) | 1,211 (26.4%) | 4,588 |
-| Game logic instructions | 67,036 (12.3%) | 543,463 |
-| All named functions (RenderWare and libraries included) | 1,262 (9.9%) | 12,760 |
+| Game logic functions (`C*` / `c*` classes) | 1,233 (26.9%) | 4,588 |
+| Game logic instructions | 68,701 (12.6%) | 543,463 |
+| All named functions (RenderWare and libraries included) | 1,284 (10.1%) | 12,760 |
 
 The instruction share is the better measure of the work left: most ported functions so far are the small ones.
 
@@ -18,7 +18,7 @@ machine code left. It gets there in four stages, and the game stays playable aft
 
 ## Stage 1: game logic, function by function (in progress)
 
-3,391 functions are left. Each batch is a set of whole classes, so that their tests can share fake objects.
+3,369 functions are left. Each batch is a set of whole classes, so that their tests can share fake objects.
 
 | Batch | Classes | Functions left | Why here |
 | --- | --- | --- | --- |
@@ -71,6 +71,10 @@ changed (`--force-lift` translates anyway).
   runs on Windows. Not yet played by a person.
 - The first RenderWare-like (`Rsl`) functions are ported: matrices, quaternion rotation and the node hierarchy. Port
   tests 0 mismatches. About 200 `Rsl` functions are in `libGame.so`.
+- CWorld area actions and ground height are ported: port tests 0 mismatches. Of 4 verified and 1 plain scripted runs
+  on Windows all finished, and one verified run had one mismatch in `CMatrix * CVector`, the same as seen in batch 2;
+  the 3 verified runs after it were clean. Cause unknown (possibly another thread changing the matrix between the two runs). Not
+  yet played by a person.
 
 ## Stage 2: the engine's own types
 

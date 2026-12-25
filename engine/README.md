@@ -610,3 +610,10 @@ is far in x, but goes on after one that is far in y.
 multiply, transform, invert and point transforms, quaternion rotation, and the node (frame) hierarchy with its world
 matrices. All but the three that walk the tree are shadow-verified under `LCS_RS_VERIFY=1`. Tested by
 `game/porttest_rsl.c`.
+
+## CWorld: areas and ground height
+
+22 functions in `worldarea.rs`: setting peds and cars on fire and choking peds in an area, clearing cars and peds from a
+box, putting out car fires, calling off a police chase, putting fallen peds and cars back on a path node, the detonator,
+removing the static map objects, and the height of the ground or roof at a point. They call into unported code, so they
+are not shadow-verified; `game/porttest_area.c` runs each next to the original with the callees replaced by recorders.

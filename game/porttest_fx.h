@@ -31,6 +31,7 @@ int porttest_faked(uint32_t address, CPU *c);
 /* The same for ports that have their own tests elsewhere: replaced only while porttest_stream runs. */
 extern int porttest_stream_active;
 extern int porttest_rsl_active;
+extern int porttest_area_active;
 int porttest_matrix_faked(uint32_t address, CPU *c);
 extern uint64_t porttest_ltm; /* what a recorded RslNodeGetLTM answers */
 int porttest_stream_faked(uint32_t address, CPU *c);

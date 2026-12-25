@@ -129,6 +129,9 @@ pub unsafe extern "C" fn G_3bc7a8(c: *mut Cpu) {
 /// Forget `v`.
 #[no_mangle]
 pub unsafe extern "C" fn G_3bc824(c: *mut Cpu) {
+    if porttest_faked(0x3bc824, c) != 0 {
+        return;
+    }
     let v = (*c).x[0];
     let list = got(GOT_RECENT);
     verify::port_regions(c, G_3bc824_orig, Ret::None, &[(list, 16)], |_| unsafe {
@@ -340,4 +343,8 @@ pub unsafe extern "C" fn G_3baf08(c: *mut Cpu) {
     }
     let regions = [(outs[0], 4), (outs[1], 4), (outs[2], 4), (outs[3], 1), (v + 0x1c6, 1), (v + 0x1d0, 1), (v + 0x2fc, 2)];
     verify::port_regions(c, G_3baf08_orig, Ret::None, &regions, |c| unsafe { ram_update(c, v, outs, point) });
+}
+
+extern "C" {
+    fn porttest_faked(address: u32, c: *mut Cpu) -> i32;
 }

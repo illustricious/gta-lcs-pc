@@ -1283,6 +1283,7 @@ void porttest_batch3(CPU *c);
 void porttest_stream(CPU *c);
 void porttest_world(CPU *c);
 void porttest_rsl(CPU *c);
+void porttest_area(CPU *c);
 
 void port_test(CPU *c) {
     static int done, waited;
@@ -1316,6 +1317,7 @@ void port_test(CPU *c) {
     porttest_stream(c);
     porttest_world(c);
     porttest_rsl(c);
+    porttest_area(c);
     for (int i = 0; i < 4000; i++) {
         memset(nodes, 0, sizeof nodes);
         fill_assoc(assoc, hier);

@@ -86,10 +86,6 @@ FAKE(340ba0, c->x[0] = A_(infobuf[0]);)
 FAKE(373668, /* GetIsLineOfSightClear */
      fx_bytes(c->x[0], 16); fx_bytes(c->x[1], 16); for (int i = 2; i < 8; i++) fx_note(R(i));
      c->x[0] = fx_next() & 0x101;)
-FAKE(37ba70, /* FindGroundZFor3DCoord */
-     for (int i = 0; i < 3; i++) fx_note(sbits(c, i));
-     M8(c->x[0]) = fx_next() % 5 != 0;
-     c->v[0].f[0] = c->v[2].f[0] + (float)((int)(fx_next() % 17) - 8) * 0.5f;)
 FAKE(3cb768, /* SwapConnections */
      fx_note(c->x[0]); uint32_t r = fx_next(); M8(c->x[0] + r % 0xf0) = (uint8_t)(r >> 16);)
 FAKE(3cbd6c, /* PreparePathDataForType: appends a ring of nodes */

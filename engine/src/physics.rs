@@ -411,6 +411,9 @@ pub unsafe extern "C" fn G_3ed78c(c: *mut Cpu) {
 
 #[no_mangle]
 pub unsafe extern "C" fn G_35dc00(c: *mut Cpu) {
+    if porttest_faked(0x35dc00, c) != 0 {
+        return;
+    }
     let entity = (*c).x[0];
     let empty = got(GOT_EMPTY_REFS);
     let regions = [(entity + 0x60, 8), (empty, 8), (r64(empty), 16)];
@@ -439,4 +442,8 @@ pub unsafe extern "C" fn G_35dc9c(c: *mut Cpu) {
 #[no_mangle]
 pub unsafe extern "C" fn G_35dd0c(c: *mut Cpu) {
     port_list(c, G_35dd0c_orig, prune_references);
+}
+
+extern "C" {
+    fn porttest_faked(address: u32, c: *mut Cpu) -> i32;
 }
