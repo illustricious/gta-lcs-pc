@@ -29,7 +29,9 @@ int porttest_faked(uint32_t address, CPU *c) {
     if (!fx.on || address == porttest_real) return 0;
     /* these have tests of their own elsewhere: replaced only while porttest_area runs */
     if (!porttest_area_active && (address == 0x3cddc8 || address == 0x373250 || address == 0x35dc00 ||
-                                  address == 0x3bc824 || address == 0x507e6c)) return 0;
+                                  address == 0x3bc824 || address == 0x507e6c || address == 0x352168 ||
+                                  address == 0x37a80c || address == 0x37ad14 || address == 0x37b2bc ||
+                                  address == 0x37b7e0)) return 0;
     fx_note(address);
     if (address == 0x4a981c || address == 0x4ad86c) fx_note((uint32_t)c->x[0]);
     if (address == 0x4ab5e4 || address == 0x4ab6d8 || address == 0x4aafe4) fx_note((uint32_t)c->x[0]);
@@ -39,6 +41,15 @@ int porttest_faked(uint32_t address, CPU *c) {
     if (address == 0x373250 || address == 0x3bc824) fx_note(c->x[0]);
     if (address == 0x35dc00) fx_note(c->x[0]), fx_note(c->x[1]);
     if (address == 0x507e6c) fx_note((uint32_t)c->x[0]);
+    if (address == 0x352168) fx_note(c->x[0]), fx_note(c->x[1]);
+    if (address == 0x37a80c) {
+        fx_note(c->x[0]), fx_note(c->x[1]), fx_note((uint32_t)c->x[2] & 1), fx_note(c->x[3]), fx_note((uint32_t)c->x[4] & 0xffff);
+        fx_note(c->x[5]), fx_note(*(uint32_t *)&c->v[0].f[0]);
+    }
+    if (address == 0x37ad14 || address == 0x37b2bc || address == 0x37b7e0) {
+        for (int i = 0; i < (address == 0x37b2bc ? 7 : 6); i++) fx_note(i == 4 && address != 0x37b2bc ? c->x[i] & 0xffff : c->x[i]);
+        if (address == 0x37b7e0) fx_note((uint32_t)c->x[6] & 1), fx_note((uint32_t)c->x[7] & 1);
+    }
     if (address == 0x37e188 || address == 0x37e414) {
         fx_note(c->x[0]);
         for (int i = 0; i < (address == 0x37e188 ? 8 : 4); i++) fx_note(*(uint32_t *)&c->v[i].f[0]);

@@ -66,7 +66,7 @@ unsafe fn slot(pool: u64, i: u32, size: u64) -> Option<u64> {
 }
 
 /// The used slots from the last one down; slot 0 is never visited.
-unsafe fn each_down(pool_slot: u64, size: u64, mut body: impl FnMut(u64)) {
+pub(crate) unsafe fn each_down(pool_slot: u64, size: u64, mut body: impl FnMut(u64)) {
     let pool = r64(got(pool_slot));
     let n = r32(pool + 0x10);
     if n < 2 {
@@ -379,14 +379,14 @@ effect!(G_37dd44, |c, a| {
 
 /// The sector coordinate of a world coordinate: 40 m squares, the origin at 50.
 #[inline]
-fn sector_of(v: f32) -> i32 {
+pub(crate) fn sector_of(v: f32) -> i32 {
     (v / 40.0 + 50.0) as i32
 }
 
 const SCANNED_LISTS: [u64; 5] = [0, 0x28, 0x38, 0x18, 0x48];
 
 /// Start a new scan; when the code wraps, clear every entity's mark first.
-unsafe fn advance_scan() {
+pub(crate) unsafe fn advance_scan() {
     let code = got(SCAN_CODE);
     if r16(code) != 0xffff {
         w16(code, r16(code) + 1);
@@ -433,7 +433,7 @@ effect!(G_37ded0, |c, a| {
 });
 
 /// The next entity of a list not yet seen in this scan.
-unsafe fn next_unseen(node: &mut u64) -> Option<u64> {
+pub(crate) unsafe fn next_unseen(node: &mut u64) -> Option<u64> {
     while *node != 0 {
         let e = r64(*node);
         let code = r16(got(SCAN_CODE));

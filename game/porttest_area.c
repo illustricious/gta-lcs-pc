@@ -27,7 +27,7 @@ static uint8_t peds[N][0xdc0], vehicles[N][0x7b0], objects[N][0x270], dummies[N]
 static uint8_t entities[24][0x100], cols[4][0x60], spheres[4][4 * 0x20], modelinfo[4][0x40], players[2 * 0x1a0], focus;
 static uint8_t sectors[100 * 100 * 0x58], paths[0x40], pathnodes[8 * 0x14], found;
 static uint64_t pools[4][3], pool_ptrs[4], nodes[256][3], info_ptrs[4], info_table, sector_ptr, paths_ptr, list_head;
-static uint64_t vtable[16];
+static uint64_t vtable[64];
 static uint32_t time_ms;
 static uint16_t scan_code;
 static float area[6], centre[4], point[3];
@@ -35,6 +35,13 @@ static int nnodes;
 
 static void v_delete(CPU *c) { fx_note(0x18); fx_note(c->x[0]); }
 static void v_teleport(CPU *c) { fx_note(0x68); fx_note(c->x[0]); fx_bytes(c->x[1], 16); }
+static void v_forget(CPU *c) { fx_note(0x110); fx_note(c->x[0]); fx_note(c->x[1]); }
+
+/* the searches: their results, the arguments that do not fit in registers, a box and its matrix */
+static uint64_t found_list[64], guest_stack[0x1000] __attribute__((aligned(16)));
+#define stack_args (guest_stack + 0xc00) /* room below for the frames of the originals */
+static uint16_t found_count;
+static float low[4], high[4], box[8], matrix[16], at[4];
 
 static float near_of(float v, float r) {
     unsigned k = fx_rnd(8);
@@ -54,6 +61,8 @@ static void fill_entity(uint64_t e) {
     MF32(e + 0x48) = fx_rnd(8) == 0 ? -100.0f - fx_anyf(-1, 50) : near_of(point[2], 5);
     MF32(e + 0x4c) = fx_anyf(0, 1);
     M16(e + 0x7c) = fx_rnd(4); /* model: one of the four fake ones */
+    /* who created it: 2 is a mission script */
+    M8(e + 0x1f4) = fx_rnd(3);
 }
 
 static void fill_ped(uint64_t e) {
@@ -111,7 +120,7 @@ static int sector_at(float v) {
 }
 
 static void fill(void) {
-    static const int lists[] = {0, 8, 0x18, 0x28, 0x30, 0x38, 0x40, 0x48, 0x50};
+    static const int lists[] = {0, 8, 0x10, 0x18, 0x20, 0x28, 0x30, 0x38, 0x40, 0x48, 0x50};
     point[0] = fx_anyf(-2100, 2100), point[1] = fx_anyf(-2100, 2100), point[2] = fx_anyf(-50, 200);
     scan_code = fx_rnd(12) == 0 ? 0xffff : rand();
     time_ms = (uint32_t)rand() * 3u;
@@ -138,6 +147,7 @@ static void fill(void) {
         info_ptrs[m] = AT(modelinfo[m]);
         M16(AT(cols[m]) + 0x30) = fx_rnd(5);
         M64(AT(cols[m]) + 0x40) = AT(spheres[m]);
+        MF32(AT(cols[m]) + 0xc) = fx_anyf(0, 12);
         for (int k = 0; k < 4; k++) {
             for (int j = 0; j < 3; j++) MF32(AT(spheres[m]) + 0x20 * k + 4 * j) = fx_anyf(-3, 3);
             MF32(AT(spheres[m]) + 0x20 * k + 0xc) = fx_anyf(0, 6);
@@ -152,7 +162,7 @@ static void fill(void) {
     for (int i = 0; i < 90; i++) {
         int x = i < 50 ? px - 2 + (int)fx_rnd(5) : (int)fx_rnd(100), y = i < 50 ? py - 2 + (int)fx_rnd(5) : (int)fx_rnd(100);
         if (x < 0 || x > 99 || y < 0 || y > 99) continue;
-        M64(AT(sectors) + (y * 100 + x) * 0x58 + lists[fx_rnd(9)]) = make_list(3);
+        M64(AT(sectors) + (y * 100 + x) * 0x58 + lists[fx_rnd(11)]) = make_list(3);
     }
     list_head = make_list(10);
     for (int i = 0; i < 4; i++) centre[i] = i < 3 ? near_of(point[i], 20) : 0;
@@ -173,9 +183,86 @@ static void watch(void) {
     fx_watch(AT(entities), sizeof entities);
     fx_watch(AT(&scan_code), 2);
     fx_watch(AT(&found), 1);
+    fx_watch(AT(found_list), sizeof found_list);
+    fx_watch(AT(&found_count), 2);
 }
 
 static void floats(float a, float b, float c, float d) { fx.s[0] = a, fx.s[1] = b, fx.s[2] = c, fx.s[3] = d; }
+
+/* x0..x7 of a search, its flags on the guest stack */
+#define SEARCH(addr, s0, a0, a1, a2, a3, a4, a5, a6, a7) \
+    do { \
+        uint64_t args[8] = {(uint64_t)(a0), (uint64_t)(a1), (uint64_t)(a2), (uint64_t)(a3), \
+                            (uint64_t)(a4), (uint64_t)(a5), (uint64_t)(a6), (uint64_t)(a7)}; \
+        for (int i = 0; i < 8; i++) fx.x[i] = args[i]; \
+        fx.s[0] = (s0); \
+        watch(); \
+        porttest_real = 0x##addr; \
+        FX_TEST(addr, 0); \
+    } while (0)
+
+#define FLAG (fx_rnd(3) != 0 ? 1 | (rand() << 1) : rand() << 1) /* only bit 0 counts */
+
+static void search(CPU *c) {
+    uint64_t sp = c->x[31];
+    c->x[31] = AT(stack_args);
+    fill();
+    for (int i = 0; i < 8; i++) stack_args[i] = FLAG;
+    for (int i = 0; i < 3; i++) {
+        at[i] = near_of(point[i], 20);
+        float a = near_of(point[i], 30), b = near_of(point[i], 30);
+        low[i] = a < b ? a : b, high[i] = a < b ? b : a;
+        float u = fx_anyf(-30, 30), v = fx_anyf(-30, 30);
+        box[i] = u < v ? u : v, box[4 + i] = u < v ? v : u;
+    }
+    for (int i = 0; i < 16; i++) matrix[i] = fx_rnd(3) == 0 ? (float)(i % 5 == 0) : fx_anyf(-1, 1);
+    float r = fx_anyf(0, 60);
+    uint64_t most = fx_rnd(4) == 0 ? fx_rnd(3) : 1 + fx_rnd(60), out = fx_rnd(6) == 0 ? 0 : AT(found_list);
+    uint32_t model = fx_rnd(5);
+    /* sometimes an entity exactly on the edge */
+    if (fx_rnd(3) == 0 && nnodes) {
+        uint64_t e = nodes[fx_rnd(nnodes)][0];
+        MF32(e + 0x40) = (float)(int)at[0] + 3, MF32(e + 0x44) = (float)(int)at[1] + 4, MF32(e + 0x48) = (float)(int)at[2];
+        for (int i = 0; i < 3; i++) at[i] = (float)(int)at[i];
+        r = 5;
+    }
+    SEARCH(3790e4, r, AT(at), FLAG, AT(&found_count), most, out, FLAG, FLAG, FLAG);
+    SEARCH(379a04, r, model, AT(at), FLAG, AT(&found_count), most, out, FLAG, FLAG);
+    SEARCH(37a3a8, r, AT(at), FLAG, AT(&found_count), most, out, FLAG, FLAG, FLAG);
+    SEARCH(37a934, 0, AT(low), AT(high), AT(&found_count), most, out, FLAG, FLAG, FLAG);
+    SEARCH(37b464, 0, AT(low), AT(high), AT(&found_count), most, out, FLAG, FLAG, FLAG);
+    watch();
+    for (int i = 0; i < 4; i++) fx.s[i] = i < 2 ? low[i] : high[i - 2];
+    porttest_real = 0x37aebc;
+    FX_ARGS(AT(box), AT(matrix), AT(at), AT(&found_count));
+    fx.x[4] = most, fx.x[5] = out, fx.x[6] = FLAG, fx.x[7] = FLAG;
+    FX_TEST(37aebc, 0);
+    /* the lists themselves, with a result that already holds something */
+    for (int k = 0; k < 4; k++) {
+        found_count = fx_rnd(4);
+        uint64_t flat = FLAG;
+        scan_code++; /* or the search before has seen them all */
+        SEARCH(37a80c, r, AT(&list_head), AT(at), flat, AT(&found_count), most, out, 0, 0);
+        scan_code++; /* or the search before has seen them all */
+        SEARCH(37ad14, 0, AT(&list_head), AT(low), AT(high), AT(&found_count), most, out, 0, 0);
+        scan_code++; /* or the search before has seen them all */
+        SEARCH(37b7e0, 0, AT(&list_head), AT(low), AT(high), AT(&found_count), most, out, FLAG, FLAG);
+        scan_code++; /* or the search before has seen them all */
+        SEARCH(37b2bc, 0, AT(&list_head), AT(box), AT(matrix), AT(at), AT(&found_count), most, out, 0);
+    }
+    SEARCH(379a00, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    SEARCH(37bc98, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    SEARCH(37d59c, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    SEARCH(37d5a0, 0, AT(&list_head), 0, 0, 0, 0, 0, 0, 0);
+    SEARCH(37e8a0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    SEARCH(37e8a4, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    /* a deleted entity that some still point at */
+    uint64_t gone = some_entity();
+    for (int i = 0; i < N; i++)
+        if (fx_rnd(3) == 0) M64(AT(peds[i]) + 0x5d8) = gone;
+    SEARCH(37bc9c, 0, gone, 0, 0, 0, 0, 0, 0, 0);
+    c->x[31] = sp;
+}
 
 void porttest_area(CPU *c) {
     static const uint32_t slots[] = {0x7f9a38, 0x7f9720, 0x7f9a40, 0x7f9830, 0x7f9838, 0x7f9e10,
@@ -190,6 +277,7 @@ void porttest_area(CPU *c) {
     for (int i = 0; i < COUNT_OF(slots); i++) old[i] = VAR(slots[i]), VAR(slots[i]) = values[i];
     vtable[3] = rt_thunk(v_delete, "area_delete");
     vtable[13] = rt_thunk(v_teleport, "area_teleport");
+    vtable[34] = rt_thunk(v_forget, "area_forget");
     int before = fx.failures;
     porttest_area_active = 1;
 
@@ -236,6 +324,7 @@ void porttest_area(CPU *c) {
         RUN(37ba70, -32, fx_rnd(4) ? AT(&found) : 0, 0);
         RUN(37bb30, -32, fx_rnd(4) ? AT(&found) : 0, 0);
         RUN(37bbf0, -32, 0, 0);
+        search(c);
         if (it % 50 == 0) { /* these walk every sector */
             RUN(37c334, 0, 0, 0);
             RUN(37d468, 0, 0, 0);

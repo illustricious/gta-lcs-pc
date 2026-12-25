@@ -106,6 +106,9 @@ extern "C" {
 }
 #[no_mangle]
 pub unsafe extern "C" fn G_352168(c: *mut Cpu) {
+    if porttest_faked(0x352168, c) != 0 {
+        return;
+    }
     let this = (*c).x[0];
     let len = 6 + r8(this + 0x12a) as usize * 8;
     verify::port_regions(c, G_352168_orig, Ret::None, &[(this + 0x12a, len), (0, 0), (0, 0), (0, 0)], |c| unsafe {
@@ -265,4 +268,8 @@ pub unsafe extern "C" fn G_377cd4(c: *mut Cpu) {
             }
         }
     });
+}
+
+extern "C" {
+    fn porttest_faked(address: u32, c: *mut Cpu) -> i32;
 }

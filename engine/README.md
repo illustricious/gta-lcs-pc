@@ -617,3 +617,9 @@ matrices. All but the three that walk the tree are shadow-verified under `LCS_RS
 box, putting out car fires, calling off a police chase, putting fallen peds and cars back on a path node, the detonator,
 removing the static map objects, and the height of the ground or roof at a point. They call into unported code, so they
 are not shadow-verified; `game/porttest_area.c` runs each next to the original with the callees replaced by recorders.
+
+## CWorld: searches
+
+17 functions in `worldfind.rs`: finding the entities in range of a point, of one model, touching a sphere, a box or a
+turned box, and mission entities in a box; dropping every reference to a deleted entity; and six functions that are empty
+in this build. Tested by `game/porttest_area.c`; not shadow-verified.
