@@ -1,6 +1,6 @@
 # Handover: GTA LCS Android → Windows x64 (static recompilation)
 
-Updated 23 December 2026. Current numbers are in [PROGRESS.md](PROGRESS.md) and release notes in [docs/releases](docs/releases/v0.4.0.md); the sections below about porting state are older.
+Updated 25 December 2026. Current numbers are in [PROGRESS.md](PROGRESS.md) and release notes in [docs/releases](docs/releases/v0.4.0.md). Start with "State at the end of the 25 December 2026 session" below.
 
 - **Target:** `com.rockstargames.gtalcs` 2.4.379 (versionCode 4256228), ARM64.
 - **Platform:** Windows 10/11 x64.
@@ -19,7 +19,7 @@ The game boots to gameplay and plays: title, legal screens, menu, new game, load
 | Input | SDL3 gamepad, keyboard and mouse camera. Bindings are editable in the menu. |
 | Menu | Host-drawn main/pause menu in `rt/frontend.c`. It uses the original fonts, sprites, sounds and actions, and shows the live map in the pause pane. |
 | Display | Windowed, borderless and exclusive modes; Alt+Enter / F11; resizable window. |
-| Rust engine ports | `engine` (no_std staticlib) replaces hooked functions. 327 of 12,760 named functions are ported (about 2.6%; game logic 300 of 4,588), shadow-verified. Count with `tools/rust_progress.py <libGame.so>`. See [engine/README.md](engine/README.md). |
+| Rust engine ports | `engine` (no_std staticlib) replaces hooked functions. 1,301 of 12,760 named functions are ported (10.2%; game logic 1,250 of 4,588, 27.2%), checked by shadow verification or port tests. Count with `tools/rust_progress.py <libGame.so>`. See [engine/README.md](engine/README.md). |
 | Linux, macOS | Linux x86_64 works (installer: [packaging/linux](packaging/linux/README.md)). An Intel Mac build is prepared but untested: see [docs/MACOS.md](docs/MACOS.md). |
 | Distribution | `GTA-LCS-0.4.0-Windows-x64.exe` builds the game on the player's PC from their own APKs (see [packaging/windows/README.md](packaging/windows/README.md)). |
 
@@ -94,7 +94,7 @@ Left open (the user chose to do these later):
 
 ## Working on this machine
 
-- Repository: `gta-lcs-pc`, branch `main`, remote `origin` on GitHub. Recent commits are local, not pushed.
+- Repository: `gta-lcs-pc`, branch `main`, remote `origin` on GitHub. Fetch before pushing.
   Git has no `user.email` configured; commits pass `-c user.name=... -c user.email=...` taken from the earlier log.
 - Dev build, in PowerShell from `gta-lcs-pc` (drop `--no-lift` after changing `game/patches.toml`; check for `built ` in the
   output, a failed build leaves the old exe):
@@ -117,6 +117,30 @@ $env:CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$env:USERPROFILE=~" + [char]0x
   `LCS_PORT_TEST=1` for random-input tests.
 - `build\angle-vulkan\` holds DLLs copied from another application, for a local test only. Never ship them.
 - The user writes casual Indonesian.
+
+## State at the end of the 25 December 2026 session
+
+Plan and batch method: [docs/REWRITE.md](docs/REWRITE.md). Per-port notes: [engine/README.md](engine/README.md). Ported
+lately: CStreaming (four batches), the first 24 `Rsl` functions (`rsl.rs`), and two CWorld batches: area actions and
+ground height (`worldarea.rs`, 22) and entity searches (`worldfind.rs`, 17). All pushed to `origin/main`.
+
+**Next:** 29 CWorld functions are left (line of sight and vertical line, explosions, `Process`, sirens,
+`ClearForRestart`, `ShutDown`), then CEntity, CPhysical, CObject and CPopulation.
+
+**Checking a batch**
+- Port tests: `LCS_PORT_TEST=1` with `LCS_RS_VERIFY=1`, `--hidden --frames 60`. CWorld tests are in
+  `game/porttest_area.c`. A port that other tests replace with a recorder calls `porttest_faked` first.
+- Mutation check: break the port on purpose and require a mismatch.
+- Three scripted runs (two with verification, one without) with `--teleport 1144 -600 16 0 --frames 7000`.
+- `LCS_RS_OFF=<addresses|@file|all>` runs originals instead of ports; `tools/ports_of.py <commit>` lists a batch.
+- Rebuild the prebuilt engine library before committing (command above).
+
+**Open: one-off verification mismatches in math ports.** `CMatrix * CVector` (twice) and `CQuaternion::Slerp` (once) each
+differed once in a verified run, around the teleport; most runs have none. The cause is not known. One guess is another
+thread changing the inputs between the two runs; the verifier's scratch buffers are not thread-safe.
+
+**Not tested:** none of the recent batches has been played by a person or built on Linux or macOS. The v0.4.0 installers
+are older than these batches.
 
 ## State at the end of the 10 December 2026 session
 

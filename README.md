@@ -33,14 +33,14 @@ Apple Silicon Macs are not supported.
 
 The long-term goal is an engine of our own that needs none of the translated original.
 
-**Where `main` is now** (23 December 2026):
+**Where `main` is now** (25 December 2026):
 
 | | Rewritten | Total |
 | --- | --- | --- |
 | Game logic functions | 1,250 (27.2%) | 4,588 |
 | All named functions (including RenderWare and libraries) | 1,301 (10.2%) | 12,760 |
 
-Already in Rust, among others: physics and collision, water, path finding, pickups and ferries, model and collision stores, weather, wanted level, vehicle damage, cull zones, radar, stats, garages, the audio manager, pad input and parts of peds, vehicles and the camera. The list is in [PROGRESS.md](PROGRESS.md), details and limits in [engine/README.md](engine/README.md).
+Already in Rust, among others: physics and collision, streaming, world searches and area actions, the first RenderWare-like matrix and node functions, water, path finding, pickups and ferries, model and collision stores, weather, wanted level, vehicle damage, cull zones, radar, stats, garages, the audio manager, pad input and parts of peds, vehicles and the camera. The list is in [PROGRESS.md](PROGRESS.md), details and limits in [engine/README.md](engine/README.md).
 
 **How a function gets replaced.** Its address goes into `game/patches.toml`, the translated original is renamed `_orig`, and the Rust version takes its name. It is checked against the original by running both (`LCS_RS_VERIFY=1`) and by random-input tests that are themselves checked with deliberate mistakes.
 
