@@ -652,3 +652,7 @@ translated, only unused; dropping it needs a way to leave functions out in `lift
 1329933 instructions) that `python tools/dead_code.py <libGame.so>` finds unreachable. Rerun it after changing the
 engine or the host, since an address they start to call by number counts as reachable only once it is written down.
 A wrong entry shows up as `GUEST TRAP ... dropped function`; take it off the list and rebuild.
+
+## Switched off functions
+
+`stub` in `game/patches.toml` lists functions translated as "return 0": the Social Club network calls (sign-in, cloud save, telemetry, title files). The session was already offline; this keeps the game from starting any of them.

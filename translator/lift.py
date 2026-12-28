@@ -24,6 +24,7 @@ from a64 import Translator, Unsupported, hx, split_top  # noqa: E402
 
 # Patches for one binary come from a TOML file (--patches, see game/patches.toml), keyed by module prefix:
 #   hooks:    functions replaced by host code; the translated body becomes <entry>_orig, callers keep the entry name
+#   stub:     functions switched off: they return 0
 #   replaced: hooked functions whose original is not translated any more
 #   drop:     unreachable functions, translated as a trap only
 #   scale:    [address, kind] float literals routed through scale_fn at run time (0: x k, 1: x k^2)
@@ -349,6 +350,10 @@ def emit_region(mod, tr_stats, start, end):
     if start in PATCHES.get(mod.prefix, {}).get('replaced', ()):
         # hooked, and the port never calls the original: keep its name as a trap so nothing it used is pulled in
         return 'void %s_orig(CPU *c) { rt_trap(c, %s, "replaced function"); }\n' % (mod.fname(start), hx(mod.base + start))
+    if start in PATCHES.get(mod.prefix, {}).get('stub', ()):
+        # switched off: does nothing and returns 0
+        entries = [start] + sorted(set(mod.extra.get(start, ())))
+        return ''.join('void %s(CPU *c) { X(0) = 0; }\n' % mod.fname(t) for t in entries)
     if start in PATCHES.get(mod.prefix, {}).get('drop', ()):
         # proven unreachable (tools/dead_code.py): no translation, only a trap that says so should it be wrong
         entries = [start] + sorted(set(mod.extra.get(start, ())))

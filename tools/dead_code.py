@@ -32,6 +32,8 @@ def main():
 
     found = re.search(r'^replaced = \[(.*?)\]', patches, re.M | re.S)
     replaced = {int(x, 16) for x in re.findall(r'0x[0-9a-f]+', found[1])} if found else set()  # bodies not translated
+    off = re.search(r'^stub = \[(.*?)\]', patches, re.M | re.S)  # their bodies are not translated either
+    replaced |= {int(x, 16) for x in re.findall(r'0x[0-9a-f]+', off[1])} if off else set()
     live, todo = set(), []
 
     def mark(t):
