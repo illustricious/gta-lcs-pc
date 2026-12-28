@@ -7,7 +7,7 @@
    - llvm-mingw 20261020 (ucrt, x86_64)
    - Python 3.11.9 embeddable
    - capstone 5.0.6 and pyelftools 0.32
-3. **Recompiles `libGame.so`** (plus `libopenal.so` and `libVendor_mpg123.so`) into `<install>/lcs.exe` with `build.py`. Afterwards it deletes the toolchain and the generated C.
+3. **Recompiles `libGame.so`** (plus `libopenal.so`) into `<install>/lcs.exe` with `build.py`. Afterwards it deletes the toolchain and the generated C.
 
 On a 16-thread PC the whole install took 2 min 53 s, from download to finished `lcs.exe`.
 

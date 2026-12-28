@@ -33,12 +33,18 @@ Apple Silicon Macs are not supported.
 
 The long-term goal is an engine of our own that needs none of the translated original.
 
-**Where `main` is now** (25 December 2026):
+**As of v0.4.1** (28 December 2026), counting the named functions of `libGame.so`:
 
-| | Rewritten | Total |
-| --- | --- | --- |
-| Game logic functions | 1,250 (27.2%) | 4,588 |
-| All named functions (including RenderWare and libraries) | 1,301 (10.2%) | 12,760 |
+| | Functions | Share | Instructions |
+| --- | --- | --- | --- |
+| Rewritten in Rust | 1,304 | 10.2% | 75,706 |
+| Left out (unreachable, replaced by a Rust library, or switched off) | 4,101 | 32.1% | 172,734 |
+| Still translated from the original | 7,355 | 57.6% | 746,931 |
+| Total | 12,760 | 100% | 995,371 |
+
+Game logic alone: 1,250 of 4,588 functions (27.2%) are in Rust. What is still translated, by instructions: game logic classes about 442,000, `dvDebug` 51,000, Social Club 35,000, `hal` 35,000, the C++ runtime 24,000, RenderWare 8,000, zlib and libpng 5,000, and 147,000 in other functions.
+
+Since v0.4.0: MP3, PNG and zlib decoding use Rust libraries (`libVendor_mpg123.so` is no longer translated), the Social Club network calls are switched off, the help box sits at the left edge and the radar a little further in.
 
 Already in Rust, among others: physics and collision, streaming, world searches and area actions, the first RenderWare-like matrix and node functions, water, path finding, pickups and ferries, model and collision stores, weather, wanted level, vehicle damage, cull zones, radar, stats, garages, the audio manager, pad input and parts of peds, vehicles and the camera. The list is in [PROGRESS.md](PROGRESS.md), details and limits in [engine/README.md](engine/README.md).
 
