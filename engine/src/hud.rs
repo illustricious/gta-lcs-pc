@@ -50,6 +50,10 @@ unsafe fn tv_device() -> bool {
     r32(r64(GOT_TV_DEVICE)) == 1
 }
 
+const HELP_WIDGET: u64 = 0xf0; // layout widget of the help text box, same fields as the radar's
+const HELP_LEFT: f32 = 8.0; // its distance from the left edge, in the 640 wide HUD space
+const SIDE_GAP: f32 = 12.0; // extra distance of the radar from the left edge, same space
+
 /// Radar placement, once per frame from the host. The radar widget itself is moved and resized, so
 /// everything that reads it follows: the getters below, the blips and map, and the ring sprite the
 /// layout draws straight from the widget. When the engine rebuilds its layout the original values
@@ -65,6 +69,11 @@ pub unsafe extern "C" fn lcs_radar_layout() {
     let l = layout();
     if l == 0 || widget(l) == 0 {
         return;
+    }
+    // the help text box sits at the left edge of the screen (the original leaves room for the touch controls)
+    let (help, sx) = (r64(l + HELP_WIDGET), rf32(l + SCALE_X));
+    if help != 0 && sx > 0.0 {
+        w32f(help + 8, HELP_LEFT / sx);
     }
     let w = widget(l);
     let (sy, ss) = (rf32(l + SCALE_Y), rf32(l + SCALE_SIZE));
@@ -97,7 +106,8 @@ pub unsafe extern "C" fn lcs_radar_layout() {
     if x_now.to_bits() != X[0].to_bits() {
         X[1] = x_now;
     }
-    X[0] = X[1] + if new_style { LEFT_GAP } else { 0.0 };
+    let sx = rf32(l + SCALE_X);
+    X[0] = X[1] + if new_style { LEFT_GAP } else if sx > 0.0 { SIDE_GAP / sx } else { 0.0 };
     w32f(w + 8, X[0]);
     w32f(w + 0xc, y);
     w32f(w + 0x10, width);
