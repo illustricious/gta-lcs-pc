@@ -924,14 +924,6 @@ int main(int argc, char **argv) {
     if (watchdog) { void rt_watchdog(unsigned); rt_watchdog((unsigned)watchdog); }
     rt_run_init_arrays();
     rt_log("host: modules loaded and initialised\n");
-    if (getenv("LCS_PNG_PROBE")) { /* diagnostic: compare the PNG port with the original (png_probe.c) */
-        extern int png_probe(CPU *, const char *);
-        return png_probe(cpu, getenv("LCS_PNG_PROBE"));
-    }
-    if (getenv("LCS_ZIP_PROBE")) { /* diagnostic: compare the zlib ports with the originals (zip_probe.c) */
-        extern int zip_probe(CPU *, const char *);
-        return zip_probe(cpu, getenv("LCS_ZIP_PROBE"));
-    }
     if (check_radio) {
         extern int radio_probe(CPU *, const char *);
         return radio_probe(cpu, music_wad);

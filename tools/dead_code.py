@@ -30,6 +30,8 @@ def main():
         p = mod.plt.get(t)
         return p[1] if p and p[0] == 'int' else t
 
+    found = re.search(r'^replaced = \[(.*?)\]', patches, re.M | re.S)
+    replaced = {int(x, 16) for x in re.findall(r'0x[0-9a-f]+', found[1])} if found else set()  # bodies not translated
     live, todo = set(), []
 
     def mark(t):
@@ -38,8 +40,16 @@ def main():
             live.add(r[0])
             todo.append(r)
 
-    for a in mod.code_ptrs:
-        mark(a)
+    # relocations that put a code address into data; not the PLT slots (type 1026): only their stub reads them, and
+    # branches to a stub are followed to its target below
+    for r in mod.elf.get_section_by_name('.rela.dyn').iter_relocations():
+        kind = r['r_info_type']
+        if kind == 1027:
+            mark(r['r_addend'])
+        elif kind in (257, 1025):
+            s = mod.sym_by_index[r['r_info_sym']]
+            if s['st_shndx'] != 'SHN_UNDEF' and s['st_info']['type'] == 'STT_FUNC':
+                mark(s['st_value'] + r['r_addend'])
     for sec in mod.elf.iter_sections():
         if sec['sh_type'] in ('SHT_PROGBITS', 'SHT_INIT_ARRAY', 'SHT_FINI_ARRAY') and sec['sh_flags'] & 2 \
                 and not sec['sh_flags'] & 4:
@@ -60,6 +70,8 @@ def main():
 
     while todo:
         a, e = todo.pop()
+        if a in replaced:
+            continue
         pages, last = {}, None
         for addr in range(a, e, 4):
             mn, ops = mod.insns[addr]

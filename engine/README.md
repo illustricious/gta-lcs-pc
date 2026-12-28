@@ -638,13 +638,13 @@ The committed `prebuilt/` libraries do not contain these functions yet: rebuild 
 ## Texture PNGs (libpng)
 
 `png.rs` ports `prepareForUploadPNG` (`0x598310`), the only caller of libpng, onto the Rust decoder `zune-png`.
-`LCS_PNG_PROBE=<list of PNG paths>` runs the original and the port on each file and compares pixels and the upload
+The port was compared with libpng on 729 files (all identical) before the original was removed (`replaced` in `game/patches.toml`; the probe is in the history at `ba3ab3f`).
 description: 729 of 729 PNGs of an installed game were identical (none of them 16 bits per channel). libpng is still
 translated, only unused; dropping it needs a way to leave functions out in `lift.py`.
 
 ## zlib
 
-`zip.rs` ports `Inflate` (`0x526d78`) and `Deflate` (`0x3868b4`) onto `miniz_oxide`. `LCS_ZIP_PROBE=<list of zlib stream files>` runs originals and ports: on 400 generated streams `Inflate` returned the same code and bytes in 2000 cases, and every `Deflate` result read back to its input. libpng and the telemetry code still call the translated zlib.
+`zip.rs` ports `Inflate` (`0x526d78`) and `Deflate` (`0x3868b4`) onto `miniz_oxide`. Before the originals were removed, `Inflate` returned the same code and bytes in 2000 cases and every `Deflate` result read back to its input (probe in the history at `ba3ab3f`). The telemetry code still calls the translated zlib.
 
 ## Dropped functions
 
