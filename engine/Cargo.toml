@@ -18,3 +18,9 @@ debug = false
 
 [profile.dev]
 panic = "abort"
+
+[dependencies]
+miniz_oxide = { version = "=0.8.9", default-features = false, features = ["with-alloc"] }
+nanomp3 = { version = "=0.2.0", default-features = false }
+zune-core = { version = "=0.5.6", default-features = false }
+zune-png = { version = "=0.5.4", default-features = false }

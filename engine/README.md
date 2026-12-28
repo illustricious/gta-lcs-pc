@@ -623,3 +623,32 @@ are not shadow-verified; `game/porttest_area.c` runs each next to the original w
 17 functions in `worldfind.rs`: finding the entities in range of a point, of one model, touching a sphere, a box or a
 turned box, and mission entities in a box; dropping every reference to a deleted entity; and six functions that are empty
 in this build. Tested by `game/porttest_area.c`; not shadow-verified.
+
+## MP3 decoding (mpg123)
+
+`mp3.rs` replaces `libVendor_mpg123.so`, which is no longer translated. It implements the 12 `mpg123_*` functions the
+game imports (bound in `game/mp3.c`) on the pure Rust decoder `nanomp3`, with libmpg123's gapless trimming from the
+`Info` frame. Compared on the 21 streams of `data_music.wad` against the translated library
+(`LCS_MP3_DUMP=<folder> lcs --radio-probe`): the PCM of a stream played from the start has the same length and differs
+by at most 1 per sample. After a jump the first fraction of a second differs, and going back to the start no longer
+plays the extra frame the old library produced.
+
+The committed `prebuilt/` libraries do not contain these functions yet: rebuild them before building without cargo.
+
+## Texture PNGs (libpng)
+
+`png.rs` ports `prepareForUploadPNG` (`0x598310`), the only caller of libpng, onto the Rust decoder `zune-png`.
+`LCS_PNG_PROBE=<list of PNG paths>` runs the original and the port on each file and compares pixels and the upload
+description: 729 of 729 PNGs of an installed game were identical (none of them 16 bits per channel). libpng is still
+translated, only unused; dropping it needs a way to leave functions out in `lift.py`.
+
+## zlib
+
+`zip.rs` ports `Inflate` (`0x526d78`) and `Deflate` (`0x3868b4`) onto `miniz_oxide`. `LCS_ZIP_PROBE=<list of zlib stream files>` runs originals and ports: on 400 generated streams `Inflate` returned the same code and bytes in 2000 cases, and every `Deflate` result read back to its input. libpng and the telemetry code still call the translated zlib.
+
+## Dropped functions
+
+`drop` in `game/patches.toml` lists functions that `lift.py` translates as a trap only: 3423 regions (117635 of
+1329933 instructions) that `python tools/dead_code.py <libGame.so>` finds unreachable. Rerun it after changing the
+engine or the host, since an address they start to call by number counts as reachable only once it is written down.
+A wrong entry shows up as `GUEST TRAP ... dropped function`; take it off the list and rebuild.

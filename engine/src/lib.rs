@@ -107,8 +107,43 @@ mod wanted; // CWanted
 mod weather; // CWeather
 pub mod verify;
 mod wheel;
+mod mp3; // the mpg123 functions the game uses
+mod png; // texture PNGs, in place of libpng
+mod zip; // Inflate and Deflate, in place of zlib
+
+extern crate alloc;
+
+/// The C heap, for the crates that need `alloc`. Its blocks are aligned to 16 bytes on x86_64.
+struct CHeap;
+
+unsafe impl core::alloc::GlobalAlloc for CHeap {
+    unsafe fn alloc(&self, layout: core::alloc::Layout) -> *mut u8 {
+        extern "C" {
+            fn malloc(size: usize) -> *mut u8;
+        }
+        if layout.align() > 16 {
+            return core::ptr::null_mut();
+        }
+        malloc(layout.size())
+    }
+    unsafe fn dealloc(&self, p: *mut u8, _: core::alloc::Layout) {
+        extern "C" {
+            fn free(p: *mut u8);
+        }
+        free(p)
+    }
+}
+
+#[cfg(not(test))]
+#[global_allocator]
+static HEAP: CHeap = CHeap;
 
 pub use cpu::Cpu;
+
+/// The prebuilt `alloc` refers to it; nothing unwinds with `panic = "abort"`.
+#[cfg(not(test))]
+#[no_mangle]
+pub extern "C" fn rust_eh_personality() {}
 
 #[cfg(not(test))]
 #[panic_handler]

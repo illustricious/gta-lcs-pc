@@ -38,7 +38,6 @@ SDL = ROOT / '.tools' / 'sdl3' / 'SDL3-3.4.18'
 # (prefix, library, fixed load base).  Load/initialisation order is this order.
 MODULES = [
     ('O', 'libopenal.so', 0x210000000),
-    ('M', 'libVendor_mpg123.so', 0x218000000),
     ('G', 'libGame.so', 0x200000000),
 ]
 CFLAGS = ['-march=haswell', '-ffp-contract=off', '-fno-strict-aliasing', '-fwrapv', '-w', '-fno-stack-protector',
@@ -225,6 +224,7 @@ def engine_lib():
     name = 'liblcs_engine.a' if mingw() else 'lcs_engine.lib'
     if POSIX:  # Rust target of the host: Linux or an Intel Mac
         target, name = ('x86_64-apple-darwin' if sys.platform == 'darwin' else 'x86_64-unknown-linux-gnu'), 'liblcs_engine.a'
+    target = os.environ.get('LCS_RUST_TARGET', target)  # e.g. x86_64-pc-windows-gnullvm, when -gnu is not installed
     crate = ROOT / 'engine'
     cargo = shutil.which('cargo')
     if cargo and (crate / 'Cargo.toml').exists():
