@@ -14,16 +14,16 @@ FAKE(331d94, fx_note(c->x[0]); c->x[0] = fx_next() % 2;)
 FAKE(32feec, fx_note(c->x[0]); c->x[0] = fx_next();)
 FAKE(47aa80, fx_note(c->x[0]);)
 FAKE(40e840, fx_note(c->x[0]);)
-FAKE(4ba408, )
-FAKE(4ba3bc, )
-FAKE(4b9fe8, fx_note(*(uint32_t *)&c->v[0].f[0]);)
 FAKE(4ba3e8, )
-FAKE(4ba3d0, )
-FAKE(4ba480, )
 
 int porttest_world_3_fake(uint32_t addr, CPU *c) {
     if (!on || !fx.on) return 0;
     switch (addr) {
+    case 0x4ba408: fx_note(addr);  return 1;
+    case 0x4ba3bc: fx_note(addr);  return 1;
+    case 0x4b9fe8: fx_note(addr); fx_note(*(uint32_t *)&c->v[0].f[0]); return 1;
+    case 0x4ba3d0: fx_note(addr);  return 1;
+    case 0x4ba480: fx_note(addr);  return 1;
     case 0x469e34: fx_note(addr); fx_note(c->x[0]); c->x[0] = AT(colmodel); return 1;
     case 0x32e4c4:
         fx_note(addr); fx_note(c->x[0]); fx_bytes(c->x[1], 12); fx_note(*(uint32_t *)&c->v[0].f[0]);

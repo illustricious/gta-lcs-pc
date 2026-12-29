@@ -10,16 +10,11 @@ static uint32_t words[8];
 static uint8_t info[0x100];
 static int on;
 
-FAKE(48ffb8, fx_note(c->x[0]);)
-FAKE(4ba328, )
-FAKE(4ba408, )
-FAKE(4ba3bc, )
 FAKE(51c40c, fx_note(c->x[0]); fx_note(c->x[1]); fx_note(W(2));)
 FAKE(4bd75c, fx_note(c->x[0]); c->x[0] = fx_next() % 4 ? (uint32_t)((int)(fx_next() % 300) - 20) : fx_next();)
 FAKE(4bdcd4, fx_note(c->x[0]); fx_note(W(1));)
 FAKE(514034, fx_note(c->x[0]);) /* CVehicle::FireFixedMachineGuns */
 FAKE(4eb234, fx_note(c->x[0]); c->v[0].f[0] = (float)(fx_next() % 9) * 0.5f - 1.0f;)
-FAKE(32fdc4, fx_note(c->x[0]); fx_note(W(1));) /* CEntity::SetModelIndex */
 FAKE(4fc354, fx_note(c->x[0]); fx_note(W(1)); fx_note(c->v[0].d[0] & 0xffffffffu); fx_note(c->v[1].d[0] & 0xffffffffu);)
 FAKE(493074, fx_note(c->x[0]); fx_note(W(1));)
 FAKE(4ee3f4, fx_note(c->x[0]);) /* CHeli::PreRenderAlways */
@@ -27,6 +22,11 @@ FAKE(4ee3f4, fx_note(c->x[0]);) /* CHeli::PreRenderAlways */
 int porttest_vehicles_1_fake(uint32_t addr, CPU *c) {
     if (!on || !fx.on) return 0;
     switch (addr) {
+    case 0x48ffb8: fx_note(addr); fx_note(c->x[0]); return 1;
+    case 0x4ba328: fx_note(addr);  return 1;
+    case 0x4ba408: fx_note(addr);  return 1;
+    case 0x4ba3bc: fx_note(addr);  return 1;
+    case 0x32fdc4: fx_note(addr); fx_note(c->x[0]); fx_note(W(1)); return 1;
     case 0x354150: fx_note(addr); c->x[0] = fx_next() % 3 ? AT(ped) : AT(node); return 1;
     case 0x354174: fx_note(addr); for (int k = 0; k < 3; k++) MF32(c->x[8] + 4 * k) = (float)(fx_next() % 401) * 0.25f - 50.0f; return 1;
     case 0x30f954: fx_note(addr); fx_note(W(1)); fx_note(W(2)); fx_note(c->v[0].d[0] & 0xffffffffu); return 1;

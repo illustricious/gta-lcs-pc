@@ -664,3 +664,11 @@ A wrong entry shows up as `GUEST TRAP ... dropped function`; take it off the lis
 - One scripted game run per batch. Save/load, missions and combat were not tested.
 - Skipped: `CGarages::SetupAnyGaragesForThisIsland` and `CPopulation::RemovePed` (older tests use them as recorders);
   `CPed::CheckForGunShots` and `RequestDelayedWeapon` (they need recorders for the ped pool and model streaming).
+
+## Vehicles, peds, camera, entities, objects and file/cutscene handling (29 Dec 2026)
+
+- `vehicles_1..4.rs`, `peds_1..3.rs`, `world_1..4.rs`: 275 ports, each file with a test of the same name in
+  `game/porttest_*.c` (3000 random rounds), 0 failures after merging; one scripted game run. Save/load, missions and
+  combat were not tested.
+- A port that another file's test records calls `porttest_hook` first (`game/porttest_fx.c`); a recorder that two test
+  files need is a FAKE in one and a case of `porttest_<file>_fake` in the other.

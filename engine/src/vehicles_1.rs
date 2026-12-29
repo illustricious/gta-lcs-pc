@@ -124,17 +124,29 @@ effect!(G_4f8844, |c, a| {
 });
 
 // void CVehicle::RemovePassenger(CPed *)
-change!(G_4f8b24, G_4f8b24_orig, None, |a| [(a.x[0] + 0x250, 0x41)], |c| {
-    let (this, ped) = (c.x[0], c.x[1]);
-    let seats = if r32(this + 0x3a8) == 2 { 8 } else { r8(this + 0x294) as u64 };
-    for i in 0..seats {
-        if r64(this + 0x250 + i * 8) == ped {
-            w64(this + 0x250 + i * 8, 0);
-            w8(this + 0x290, r8(this + 0x290).wrapping_sub(1));
-            break;
-        }
+extern "C" {
+    fn G_4f8b24_orig(c: *mut crate::cpu::Cpu);
+}
+// not change!: a test that records this call has to skip the verify run too
+#[no_mangle]
+pub unsafe extern "C" fn G_4f8b24(c: *mut crate::cpu::Cpu) {
+    if crate::porttest_hook(0x4f8b24, c) {
+        return;
     }
-});
+    let this = (*c).x[0];
+    let regions: &[(u64, usize)] = &[(this + 0x250, 0x41)];
+    crate::verify::port_regions(c, G_4f8b24_orig, crate::verify::Ret::None, regions, |c| unsafe {
+        let (this, ped) = (c.x[0], c.x[1]);
+        let seats = if r32(this + 0x3a8) == 2 { 8 } else { r8(this + 0x294) as u64 };
+        for i in 0..seats {
+            if r64(this + 0x250 + i * 8) == ped {
+                w64(this + 0x250 + i * 8, 0);
+                w8(this + 0x290, r8(this + 0x290).wrapping_sub(1));
+                break;
+            }
+        }
+    });
+}
 
 // void CVehicle::RemoveDriver
 effect!(G_4f8ddc, |c, a| {

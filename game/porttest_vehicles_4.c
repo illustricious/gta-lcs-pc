@@ -24,13 +24,13 @@ FAKE(3b3ff0, )                                                       /* Generate
 FAKE(3b67d0, fx_note(c->x[0]); fx_note(c->x[1]); for (int i = 0; i < 5; i++) fx_note(S(i)); if (fx_next() % 3 == 0) MF32(c->x[2]) *= 0.5f;)
 FAKE(3b1e14, fx_note(c->x[0]);)                                      /* CarHasReasonToStop */
 FAKE(3af3f8, fx_note(c->x[0]); fx_note(S(0));)                       /* CAutoPilot::ModifySpeed */
-FAKE(460e38, fx_note(c->x[0]); fx_note(W(1));)                       /* SetWantedLevelNoDrop */
-FAKE(44ce58, fx_note(c->x[0]); fx_note(W(1) & 0xffff);)              /* CPed::Say */
 FAKE(3545e8, c->x[0] = AT(target);)                                  /* FindPlayerEntity */
 
 int porttest_vehicles_4_fake(uint32_t addr, CPU *c) {
     if (!on || !fx.on) return 0;
     switch (addr) {
+    case 0x460e38: fx_note(addr); fx_note(c->x[0]); fx_note(W(1)); return 1;
+    case 0x44ce58: fx_note(addr); fx_note(c->x[0]); fx_note(W(1) & 0xffff); return 1;
     case 0x354114: fx_note(addr); c->x[0] = fx_next() % 3 == 0 ? AT(this_) : fx_next() % 4 ? AT(players_car) : 0; if (!c->x[0]) c->x[0] = AT(players_car); return 1;
     case 0x354150: fx_note(addr); c->x[0] = fx_next() % 2 ? AT(peds[3]) : AT(ped); return 1;
     case 0x354174: fx_note(addr); for (int k = 0; k < 3; k++) MF32(c->x[8] + 4 * k) = (float)(fx_next() % 401) * 0.25f - 50.0f; return 1;

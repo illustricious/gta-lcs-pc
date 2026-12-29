@@ -170,3 +170,11 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
     }
     unsafe { rt_engine_panic() }
 }
+
+/// True when a running port test records this call instead of the port (game/porttest_fx.c).
+pub(crate) unsafe fn porttest_hook(address: u32, c: *mut cpu::Cpu) -> bool {
+    extern "C" {
+        fn porttest_faked(address: u32, c: *mut cpu::Cpu) -> i32;
+    }
+    porttest_faked(address, c) != 0
+}

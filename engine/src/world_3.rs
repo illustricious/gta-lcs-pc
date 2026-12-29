@@ -87,6 +87,9 @@ unsafe fn model_index_flags(c: *mut Cpu) {
 /// void CEntity::SetModelIndex(unsigned): then the virtual CreateRslObject
 #[no_mangle]
 pub unsafe extern "C" fn G_32fdc4(c: *mut Cpu) {
+    if crate::porttest_hook(0x32fdc4, c) {
+        return;
+    }
     let this = (*c).x[0];
     model_index_flags(c);
     (*c).x[0] = call_ptr(c, r64(r64(this) + 0x38), &[this]).0;

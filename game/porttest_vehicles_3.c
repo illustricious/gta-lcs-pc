@@ -21,7 +21,6 @@ FAKE(4b3230, fx_note(c->x[0]); fx_note(W(1)); fx_note(W(2));)       /* CVehicleM
 FAKE(4d7b00, fx_note(c->x[0]); fx_note(c->x[1]); c->x[0] = fx_next() % 8 == 0;) /* RcbanditCheck1CarWheels */
 FAKE(4ea5d0, fx_note(c->x[0]); c->x[0] = fx_next() % 4 == 0;)      /* IsThisCarBeingTargettedByAnyCrane */
 FAKE(3b6f78, fx_note(c->x[0]); fx_note(c->x[1]); fx_note(c->x[2]); fx_note(S(0));) /* SlowCarDownForOtherCar */
-FAKE(327df8, fx_note(c->x[0]); for (int i = 0; i < 4; i++) fx_note(S(i));) /* CCamera::CamShake */
 FAKE(4f92a4, fx_note(c->x[0]); fx_note(c->x[1]);)                   /* KillPedsInVehicle */
 FAKE(42b444, fx_note(c->x[0]); fx_note(c->x[1]);)                   /* CPed::PedSetOutCarCB */
 FAKE(422fd4, fx_note(c->x[0]); fx_note(W(1)); fx_note(W(2)); fx_note(W(3));) /* CPed::SetFall */
@@ -29,6 +28,7 @@ FAKE(422fd4, fx_note(c->x[0]); fx_note(W(1)); fx_note(W(2)); fx_note(W(3));) /* 
 int porttest_vehicles_3_fake(uint32_t addr, CPU *c) {
     if (!on || !fx.on) return 0;
     switch (addr) {
+    case 0x327df8: fx_note(addr); fx_note(c->x[0]); for (int i = 0; i < 4; i++) fx_note(S(i)); return 1;
     case 0x354150: fx_note(addr); c->x[0] = fx_next() % 2 ? AT(peds[0]) : AT(ped); return 1;
     case 0x2ea8e0: fx_note(addr); fx_note(c->x[0]); fx_note(W(1)); fx_note(W(2)); fx_note(S(0)); c->x[0] = 0; return 1; /* BlendAnimation */
     case 0x35244c: fx_note(addr); fx_note(c->x[0]); fx_note(S(0)); return 1; /* SetHeading */

@@ -218,6 +218,9 @@ pub unsafe extern "C" fn G_45aaa0(c: *mut Cpu) {
 /// void CPlayerPed::SetWantedLevelNoDrop(int)
 #[no_mangle]
 pub unsafe extern "C" fn G_460e38(c: *mut Cpu) {
+    if crate::porttest_hook(0x460e38, c) {
+        return;
+    }
     let (this, level) = ((*c).x[0], (*c).x[1]);
     call(c, SET_WANTED_NO_DROP, &[this + 0x928, level]);
 }

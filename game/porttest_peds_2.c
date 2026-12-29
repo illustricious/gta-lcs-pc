@@ -16,7 +16,6 @@ FAKE(431560, fx_note(c->x[0]); fx_note(c->x[1]); fx_note((uint32_t)c->x[2]);)
 FAKE(423c00, fx_note(c->x[0]);)
 FAKE(41df4c, fx_note(c->x[0]); fx_note(c->x[1]); fx_note((uint32_t)c->x[2]);)
 FAKE(436f20, fx_note(c->x[0]); fx_note((uint32_t)c->x[1]); fx_note(c->x[2]); fx_note(c->v[0].d[0] & 0xffffffffu);)
-FAKE(4f8b24, fx_note(c->x[0]); fx_note(c->x[1]);)
 FAKE(30fcdc, fx_note(c->x[0]); c->x[0] = fx_next() % 20;)
 FAKE(443afc, fx_note(c->x[0]); fx_note(c->x[1]); fx_bytes(c->x[2], 16); for (int k = 0; k < 4; k++) MF32(c->x[2] + 4 * k) = (float)(fx_next() % 100);)
 FAKE(333b04, fx_note((uint32_t)c->x[0]); fx_bytes(c->x[1], 16); M32(c->x[2]) = fx_next() % 8; c->x[0] = fx_next() % 2;)
@@ -27,6 +26,7 @@ static int on;
 int porttest_peds_2_fake(uint32_t addr, CPU *c) {
     if (!on || !fx.on) return 0;
     switch (addr) {
+    case 0x4f8b24: fx_note(addr); fx_note(c->x[0]); fx_note(c->x[1]); return 1;
     case 0x44e8e8: fx_note(addr); fx_note(c->x[0]); return 1;
     case 0x327eb0: fx_note(addr); fx_note(c->x[0]); return 1;
     case 0x44d724: fx_note(addr); fx_note(c->x[0]); return 1;

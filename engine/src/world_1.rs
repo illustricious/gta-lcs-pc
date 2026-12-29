@@ -131,6 +131,9 @@ pub unsafe extern "C" fn G_328094(c: *mut Cpu) {
 /// void CCamera::CamShake(float strength, float x, float y, float z)
 #[no_mangle]
 pub unsafe extern "C" fn G_327df8(c: *mut Cpu) {
+    if crate::porttest_hook(0x327df8, c) {
+        return;
+    }
     let this = (*c).x[0];
     let (strength, x, y, z) = ((*c).s(0), (*c).s(1), (*c).s(2), (*c).s(3));
     let cam = cam_of(this, r8(this + 0x8f) as u64);

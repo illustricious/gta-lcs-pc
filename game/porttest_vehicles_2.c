@@ -15,7 +15,6 @@ static int on;
 
 FAKE(4f9a34, fx_note(c->x[0]); c->x[0] = fx_next() % 4 != 0;) /* IsVehiclePointerValid */
 FAKE(47b06c, fx_note(c->x[0]); fx_note(W(1));)                /* CGlass::CarWindscreenShatters */
-FAKE(333474, for (int i = 0; i < 5; i++) fx_note(i < 2 || i == 4 ? W(i) : c->x[i]);) /* CEventList::RegisterEvent */
 FAKE(3b4eb0, fx_note(c->x[0]);)                               /* CCarCtrl::PossiblyRemoveVehicle */
 FAKE(35466c, fx_note(W(0) & 0xff); c->x[0] = AT(&tunes[4]);)  /* FindPlayerCentreOfWorld */
 FAKE(4623d0, c->v[0].f[0] = (float)(fx_next() % 100);)        /* GetPopulationCullRange */
@@ -28,6 +27,7 @@ FAKE(4da1a4, fx_note(c->x[0]); fx_note(W(1)); fx_note(W(2)); fx_note(c->x[3]); f
 int porttest_vehicles_2_fake(uint32_t addr, CPU *c) {
     if (!on || !fx.on) return 0;
     switch (addr) {
+    case 0x333474: fx_note(addr); for (int i = 0; i < 5; i++) fx_note(i < 2 || i == 4 ? W(i) : c->x[i]); return 1;
     case 0x354150: fx_note(addr); c->x[0] = AT(ped); return 1;
     case 0x354114: fx_note(addr); c->x[0] = fx_next() % 2 ? AT(this_) : AT(ped); return 1;
     case 0x354174: fx_note(addr); for (int k = 0; k < 3; k++) MF32(c->x[8] + 4 * k) = (float)(fx_next() % 401) * 0.25f - 50.0f; return 1;
