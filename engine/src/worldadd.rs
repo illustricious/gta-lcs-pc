@@ -90,6 +90,9 @@ pub unsafe extern "C" fn G_348484(c: *mut Cpu) {
 // CWorld::Add(CEntity *)
 #[no_mangle]
 pub unsafe extern "C" fn G_37359c(c: *mut Cpu) {
+    if porttest_faked(0x37359c, c) != 0 {
+        return;
+    }
     let e = (*c).x[0];
     let mut flags = r64(e + 0x58);
     if flags & 0xc == 4 {

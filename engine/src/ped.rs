@@ -201,7 +201,15 @@ change!(G_41b1bc, G_41b1bc_orig, [(0x1c0, 16), (0x3c8, 4), (0x818, 4), (0xd60, 4
 change!(G_41b370, G_41b370_orig, [(0x1c0, 8), (0x3e0, 16)], |c| store_state(c.x[0]));
 // SetLookTimer, ClearFollowPath, RestoreHeadingRate
 change!(G_422058, G_422058_orig, [(0x818, 4)], |c| start_timer(c.x[0] + 0x818, c.w(1)));
-change!(G_42a020, G_42a020_orig, [(0x3f8, 0x44)], |c| core::ptr::write_bytes((c.x[0] + 0x3f8) as *mut u8, 0, 0x44));
+#[no_mangle]
+pub unsafe extern "C" fn G_42a020(c: *mut Cpu) {
+    extern "C" {
+        fn porttest_faked(address: u32, c: *mut Cpu) -> i32;
+    }
+    if porttest_faked(0x42a020, c) == 0 {
+        core::ptr::write_bytes(((*c).x[0] + 0x3f8) as *mut u8, 0, 0x44);
+    }
+}
 change!(G_433dd0, G_433dd0_orig, [(0x5d0, 4)], |c| w32(c.x[0] + 0x5d0, r32(r64(c.x[0] + 0x658) + 0x20)));
 // SetObjectiveTimer, SetStoredObjective
 change!(G_435f04, G_435f04_orig, [(0x82c, 4)], |c| if c.x[1] == 0 {

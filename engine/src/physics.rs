@@ -422,6 +422,9 @@ pub unsafe extern "C" fn G_35dc00(c: *mut Cpu) {
 
 #[no_mangle]
 pub unsafe extern "C" fn G_35dc58(c: *mut Cpu) {
+    if porttest_faked(0x35dc58, c) != 0 {
+        return;
+    }
     let link = find_link((*c).x[0], (*c).x[1]);
     let node = if link != 0 { r64(link) } else { 0 };
     let empty = got(GOT_EMPTY_REFS);

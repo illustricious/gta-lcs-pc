@@ -88,6 +88,9 @@ pub unsafe extern "C" fn G_37de54(c: *mut Cpu) {
 }
 #[no_mangle]
 pub unsafe extern "C" fn G_37e8a8(_c: *mut Cpu) {
+    if porttest_faked(0x37e8a8, _c) != 0 {
+        return;
+    }
     stop_all_law_enforcers();
 }
 #[no_mangle]
@@ -114,4 +117,8 @@ pub unsafe extern "C" fn G_37e918(c: *mut Cpu) {
         let same = r64(got(GOT_PLAYERS)) == c.x[0];
         c.set_w(0, if same { 0 } else { u32::MAX });
     });
+}
+
+extern "C" {
+    fn porttest_faked(address: u32, c: *mut Cpu) -> i32;
 }

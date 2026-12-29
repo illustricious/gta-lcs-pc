@@ -25,8 +25,16 @@ int porttest_stream_faked(uint32_t address, CPU *c) {
 }
 uint64_t porttest_releases; /* reference count that such a removal drops to 0 */
 uint64_t porttest_streaming; /* when set, a faked RemoveModel also takes the record off the loaded list */
+int porttest_ped_active;
 int porttest_faked(uint32_t address, CPU *c) {
     if (!fx.on || address == porttest_real) return 0;
+    if (address == 0x35dc58 || address == 0x42a020 || address == 0x37359c || address == 0x37e8a8) {
+        if (!porttest_ped_active) return 0;
+        fx_note(address);
+        if (address != 0x37e8a8) fx_note(c->x[0]);
+        if (address == 0x35dc58) fx_note(c->x[1]);
+        return 1;
+    }
     /* these have tests of their own elsewhere: replaced only while porttest_area runs */
     if (!porttest_area_active && (address == 0x3cddc8 || address == 0x373250 || address == 0x35dc00 ||
                                   address == 0x3bc824 || address == 0x507e6c || address == 0x352168 ||
