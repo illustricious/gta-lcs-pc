@@ -49,10 +49,13 @@ void fx_noise(uint64_t at, int n);        /* random bytes */
 
 /* A recorder for a callee. The address must be in `hooks` of game/patches.toml and must not be ported; define each
  * callee once across all files. */
+/* the running test may answer for a callee that another file records (porttest_game.c) */
+int porttest_game_fake(uint32_t addr, CPU *c);
 #define FAKE(addr, ...) \
     extern void G_##addr##_orig(CPU *c); \
     void G_##addr(CPU *c) { \
         if (!fx.on) { G_##addr##_orig(c); return; } \
+        if (porttest_game_fake(0x##addr, c)) return; \
         fx_note(0x##addr); \
         __VA_ARGS__ \
     }

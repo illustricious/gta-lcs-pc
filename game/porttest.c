@@ -1285,6 +1285,7 @@ void porttest_garplane(CPU *c);
 void porttest_vehpad(CPU *c);
 void porttest_pedstate(CPU *c);
 void porttest_pedwork(CPU *c);
+void porttest_playerveh(CPU *c);
 void porttest_stream(CPU *c);
 void porttest_world(CPU *c);
 void porttest_rsl(CPU *c);
@@ -1324,6 +1325,7 @@ void port_test(CPU *c) {
     porttest_vehpad(c);
     porttest_pedstate(c);
     porttest_pedwork(c);
+    porttest_playerveh(c);
     porttest_stream(c);
     porttest_world(c);
     porttest_rsl(c);

@@ -50,6 +50,7 @@ int porttest_gangfire_fake(uint32_t addr, CPU *c);
 int porttest_garplane_fake(uint32_t addr, CPU *c);
 int porttest_pedstate_fake(uint32_t addr, CPU *c);
 int porttest_pedwork_fake(uint32_t addr, CPU *c);
+int porttest_playerveh_fake(uint32_t addr, CPU *c);
 int porttest_models_fake(uint32_t addr, CPU *c); /* porttest_models.c */
 int porttest_game_fake(uint32_t addr, CPU *c) {
     if (porttest_models_fake(addr, c)) return 1;
@@ -58,6 +59,7 @@ int porttest_game_fake(uint32_t addr, CPU *c) {
     if (porttest_batch3_fake(addr, c)) return 1;
     if (porttest_gangfire_fake(addr, c)) return 1;
     if (porttest_garplane_fake(addr, c)) return 1;
+    if (porttest_playerveh_fake(addr, c)) return 1;
     if (porttest_pedwork_fake(addr, c)) return 1;
     if (porttest_pedstate_fake(addr, c)) return 1;
     if (!on || !fx.on) return 0;
