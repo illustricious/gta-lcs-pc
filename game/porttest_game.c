@@ -47,6 +47,7 @@ int porttest_darkel_fake(uint32_t addr, CPU *c);
 int porttest_batch1_fake(uint32_t addr, CPU *c);
 int porttest_batch3_fake(uint32_t addr, CPU *c);
 int porttest_gangfire_fake(uint32_t addr, CPU *c);
+int porttest_garplane_fake(uint32_t addr, CPU *c);
 int porttest_models_fake(uint32_t addr, CPU *c); /* porttest_models.c */
 int porttest_game_fake(uint32_t addr, CPU *c) {
     if (porttest_models_fake(addr, c)) return 1;
@@ -54,6 +55,7 @@ int porttest_game_fake(uint32_t addr, CPU *c) {
     if (porttest_batch1_fake(addr, c)) return 1;
     if (porttest_batch3_fake(addr, c)) return 1;
     if (porttest_gangfire_fake(addr, c)) return 1;
+    if (porttest_garplane_fake(addr, c)) return 1;
     if (!on || !fx.on) return 0;
     switch (addr) {
     case 0x354114: fx_note(addr); c->x[0] = fake_vehicle; return 1;
