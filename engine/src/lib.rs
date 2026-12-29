@@ -91,6 +91,7 @@ mod damage; // CDamageManager
 mod pacman; // CPacManPickups
 mod restart; // CRestart
 mod trafficlights; // CTrafficLights
+mod vehicles_1; // small vehicle functions
 mod cullzones; // CCullZones
 mod darkel; // CDarkel
 mod weapon_effects; // CWeaponEffects

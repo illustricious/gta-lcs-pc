@@ -245,7 +245,7 @@ pub unsafe extern "C" fn G_4cd928(c: *mut Cpu) {
 }
 
 /// The part of Teleport shared by cars and bikes: an upright matrix at `position`, not moving.
-unsafe fn place(this: u64, position: u64) {
+pub(crate) unsafe fn place(this: u64, position: u64) {
     let (x, y, z) = (rf32(position), rf32(position + 4), rf32(position + 8));
     w32(this + 0x28, 0);
     w64(this + 0x10, r64(G + UP_RIGHT));
