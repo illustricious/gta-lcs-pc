@@ -93,7 +93,8 @@ mod restart; // CRestart
 mod trafficlights; // CTrafficLights
 mod vehicles_1;
 mod vehicles_2;
-mod vehicles_3; // small vehicle functions
+mod vehicles_3;
+mod vehicles_4; // small vehicle functions
 mod cullzones; // CCullZones
 mod darkel; // CDarkel
 mod weapon_effects; // CWeaponEffects

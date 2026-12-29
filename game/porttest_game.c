@@ -51,6 +51,7 @@ int porttest_garplane_fake(uint32_t addr, CPU *c);
 int porttest_pedstate_fake(uint32_t addr, CPU *c);
 int porttest_pedwork_fake(uint32_t addr, CPU *c);
 int porttest_playerveh_fake(uint32_t addr, CPU *c);
+int porttest_vehicles_4_fake(uint32_t addr, CPU *c);
 int porttest_vehicles_3_fake(uint32_t addr, CPU *c);
 int porttest_vehicles_2_fake(uint32_t addr, CPU *c);
 int porttest_vehicles_1_fake(uint32_t addr, CPU *c);
@@ -63,6 +64,7 @@ int porttest_game_fake(uint32_t addr, CPU *c) {
     if (porttest_gangfire_fake(addr, c)) return 1;
     if (porttest_garplane_fake(addr, c)) return 1;
     if (porttest_playerveh_fake(addr, c)) return 1;
+    if (porttest_vehicles_4_fake(addr, c)) return 1;
     if (porttest_vehicles_3_fake(addr, c)) return 1;
     if (porttest_vehicles_2_fake(addr, c)) return 1;
     if (porttest_vehicles_1_fake(addr, c)) return 1;
