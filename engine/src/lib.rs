@@ -65,6 +65,7 @@ mod change; // change!, for the modules below
 mod gangfire;
 mod pedstate;
 mod pedwork;
+mod peds_1;
 mod playerveh;
 mod vehpad;
 mod garplane;
