@@ -672,3 +672,6 @@ A wrong entry shows up as `GUEST TRAP ... dropped function`; take it off the lis
   combat were not tested.
 - A port that another file's test records calls `porttest_hook` first (`game/porttest_fx.c`); a recorder that two test
   files need is a FAKE in one and a case of `porttest_<file>_fake` in the other.
+- `peds_4.rs`: 19 more ports.
+- `umd.rs`: `cUmdStream::UmdThread` is rewritten, not just ported. The original takes the head of its empty queue for a
+  request when `cUmdStream::Wait` signals it just after the last read, and crashes. Two scripted game runs finished.

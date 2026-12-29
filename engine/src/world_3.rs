@@ -53,6 +53,9 @@ unsafe fn sphere_on_screen(c: *mut Cpu, this: u64) -> u64 {
 /// bool CEntity::GetIsOnScreen
 #[no_mangle]
 pub unsafe extern "C" fn G_331cc0(c: *mut Cpu) {
+    if crate::porttest_hook(0x331cc0, c) {
+        return;
+    }
     (*c).x[0] = sphere_on_screen(c, (*c).x[0]);
 }
 

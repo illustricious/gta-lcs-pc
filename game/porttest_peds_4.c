@@ -12,8 +12,6 @@ static uint64_t some(uint64_t a) { return fx_rnd(3) ? a : 0; }
 
 FAKE(2ef5a0, fx_note(c->x[0]); fx_note(c->x[1]);)
 FAKE(2ef664, fx_note(c->x[0]);)
-FAKE(32fdc4, fx_note(c->x[0]); fx_note((uint32_t)c->x[1]);)
-FAKE(331cc0, fx_note(c->x[0]); c->x[0] = fx_next() % 2;)
 FAKE(3d9110, fx_note(c->x[0]); for (int k = 1; k < 4; k++) MF32(c->x[k]) = (float)(fx_next() % 200) * 0.25f;)
 FAKE(42ecc8, fx_note(c->x[0]); c->x[0] = fx_next() % 2;)
 FAKE(43afdc, fx_note(c->x[0]); fx_note(c->x[1]);)
@@ -23,12 +21,6 @@ FAKE(44e33c, fx_note(c->x[0]); fx_note(c->x[1]);)
 FAKE(4573bc, fx_note(c->x[0]); fx_note((uint32_t)c->x[2]); for (int k = 0; k < 4; k++) MF32(c->x[1] + 4 * k) = (float)(fx_next() % 100);)
 FAKE(458e1c, fx_bytes(c->x[0], 16); fx_note((uint32_t)c->x[1]); MF32(c->x[0] + 8) = (float)(fx_next() % 100);)
 FAKE(4619a8, fx_note(c->x[0]); fx_bytes(c->x[1], 16);)
-FAKE(48fdec, fx_bytes(c->x[0], 16); c->v[0].d[0] = 0; c->v[0].f[0] = fx_next() % 3 == 0 ? 1.0f : (float)(fx_next() % 100) * 0.02f;)
-FAKE(4b9fe8, fx_note(c->v[0].d[0] & 0xffffffffu);)
-FAKE(4ba144, fx_note(c->v[0].d[0] & 0xffffffffu);)
-FAKE(4ba3d0, fx_note(1);)
-FAKE(4ba480, fx_note(2);)
-FAKE(4f6374, fx_note(c->x[0]); fx_note(c->x[1]);)
 FAKE(509144, fx_note(c->x[0]);)
 FAKE(5684f0, for (int k = 1; k < 6; k++) fx_note((uint32_t)c->x[k]);)
 
@@ -36,6 +28,14 @@ static int on;
 int porttest_peds_4_fake(uint32_t addr, CPU *c) {
     if (!on || !fx.on) return 0;
     switch (addr) {
+    case 0x32fdc4: fx_note(addr); fx_note(c->x[0]); fx_note((uint32_t)c->x[1]); return 1;
+    case 0x331cc0: fx_note(addr); fx_note(c->x[0]); c->x[0] = fx_next() % 2; return 1;
+    case 0x48fdec: fx_note(addr); fx_bytes(c->x[0], 16); c->v[0].d[0] = 0; c->v[0].f[0] = fx_next() % 3 == 0 ? 1.0f : (float)(fx_next() % 100) * 0.02f; return 1;
+    case 0x4b9fe8: fx_note(addr); fx_note(c->v[0].d[0] & 0xffffffffu); return 1;
+    case 0x4ba144: fx_note(addr); fx_note(c->v[0].d[0] & 0xffffffffu); return 1;
+    case 0x4ba3d0: fx_note(addr); fx_note(1); return 1;
+    case 0x4ba480: fx_note(addr); fx_note(2); return 1;
+    case 0x4f6374: fx_note(addr); fx_note(c->x[0]); fx_note(c->x[1]); return 1;
     case 0x2e0ae8: fx_note(addr); c->x[0] = fx_next(); return 1;
     case 0x2ea770: fx_note(addr); fx_note(c->x[0]); fx_note((uint32_t)c->x[1]); fx_note((uint32_t)c->x[2]); return 1;
     case 0x2ea8e0: fx_note(addr); fx_note(c->x[0]); fx_note((uint32_t)c->x[1]); fx_note((uint32_t)c->x[2]); fx_note(c->v[0].d[0] & 0xffffffffu); c->x[0] = (uint32_t)c->x[2] == 0x9b || fx_next() % 2 ? AT(assoc2) : 0; return 1;

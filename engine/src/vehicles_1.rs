@@ -428,16 +428,28 @@ effect!(G_4f6318, |c, a| {
 });
 
 // void CTrain::AddPassenger(CPed *)
-change!(G_4f6374, G_4f6374_orig, None, |a| [(a.x[0] + 0x250, 0x41)], |c| {
-    let (this, ped) = (c.x[0], c.x[1]);
-    let seat = r16(ped + 0x5d4) as u64;
-    let free = if (seat as u32).wrapping_sub(2) <= 2 && r64(this + 0x250 + seat * 8) == 0 {
-        Some(seat)
-    } else {
-        (0..5).find(|i| r64(this + 0x250 + i * 8) == 0)
-    };
-    if let Some(i) = free {
-        w64(this + 0x250 + i * 8, ped);
-        w8(this + 0x290, r8(this + 0x290).wrapping_add(1));
+extern "C" {
+    fn G_4f6374_orig(c: *mut crate::cpu::Cpu);
+}
+// not change!: a test that records this call has to skip the verify run too
+#[no_mangle]
+pub unsafe extern "C" fn G_4f6374(c: *mut crate::cpu::Cpu) {
+    if crate::porttest_hook(0x4f6374, c) {
+        return;
     }
-});
+    let this = (*c).x[0];
+    let regions: &[(u64, usize)] = &[(this + 0x250, 0x41)];
+    crate::verify::port_regions(c, G_4f6374_orig, crate::verify::Ret::None, regions, |c| unsafe {
+        let (this, ped) = (c.x[0], c.x[1]);
+        let seat = r16(ped + 0x5d4) as u64;
+        let free = if (seat as u32).wrapping_sub(2) <= 2 && r64(this + 0x250 + seat * 8) == 0 {
+            Some(seat)
+        } else {
+            (0..5).find(|i| r64(this + 0x250 + i * 8) == 0)
+        };
+        if let Some(i) = free {
+            w64(this + 0x250 + i * 8, ped);
+            w8(this + 0x290, r8(this + 0x290).wrapping_add(1));
+        }
+    });
+}

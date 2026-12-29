@@ -128,6 +128,7 @@ mod wheel;
 mod mp3; // the mpg123 functions the game uses
 mod png; // texture PNGs, in place of libpng
 mod zip; // Inflate and Deflate, in place of zlib
+mod umd; // the file thread, without the original's empty-queue crash
 
 extern crate alloc;
 
