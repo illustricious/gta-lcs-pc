@@ -656,3 +656,11 @@ A wrong entry shows up as `GUEST TRAP ... dropped function`; take it off the lis
 ## Switched off functions
 
 `stub` in `game/patches.toml` lists functions translated as "return 0": the Social Club network calls (sign-in, cloud save, telemetry, title files). The session was already offline; this keeps the game from starting any of them.
+
+## Gangs, explosions, fires, garages, planes, population, vehicles, pads and peds (29 Dec 2026)
+
+- `gangfire.rs`, `garplane.rs`, `vehpad.rs`, `pedstate.rs`, `pedwork.rs`: 118 ports, each file with a test of the same
+  name in `game/porttest_*.c` (3000 random rounds, original against port, callees recorded), 0 failures.
+- One scripted game run per batch. Save/load, missions and combat were not tested.
+- Skipped: `CGarages::SetupAnyGaragesForThisIsland` and `CPopulation::RemovePed` (older tests use them as recorders);
+  `CPed::CheckForGunShots` and `RequestDelayedWeapon` (they need recorders for the ped pool and model streaming).
