@@ -66,6 +66,7 @@ mod gangfire;
 mod pedstate;
 mod pedwork;
 mod playerveh;
+mod world_1;
 mod vehpad;
 mod garplane;
 #[macro_use]
