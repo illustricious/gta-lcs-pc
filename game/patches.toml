@@ -410,6 +410,11 @@ replaced = [0x598310, 0x526d78, 0x3868b4]
 # Functions replaced by host code (engine/ Rust ports and game/ C hooks): the recompiled body becomes <entry>_orig,
 # calls and dispatch tables keep the public entry name.
 hooks = [
+    # CGangs, CExplosion, CFireManager (engine/src/gangfire.rs)
+    0x419140, 0x419164, 0x4191ac, 0x41926c, 0x41928c, 0x4192a8, 0x4192e8, 0x5059d4,
+    0x505a98, 0x505ab4, 0x505ad0, 0x505aec, 0x505b08, 0x507020, 0x5070a8, 0x339554,
+    0x339a8c, 0x339b18, 0x33a168, 0x33a610, 0x33a628, 0x33a654,
+    0x339598, 0x33a08c,  # CFire::ProcessFire and Extinguish, not ported: recorded by porttest_gangfire.c
     # prepareForUploadPNG, the only user of libpng (engine/src/png.rs)
     0x598310,
     # Inflate and Deflate (engine/src/zip.rs)

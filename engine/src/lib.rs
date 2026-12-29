@@ -62,6 +62,7 @@ mod animmgr; // small CAnimManager / CAnimBlendAssociation functions, uses chang
 mod small; // CStats/CClock conversions, CRange2D, door and sphere tests
 #[macro_use]
 mod change; // change!, for the modules below
+mod gangfire;
 #[macro_use]
 mod effect; // effect!, ports that call other functions
 mod debug; // CDebug frame metrics
