@@ -64,6 +64,7 @@ mod small; // CStats/CClock conversions, CRange2D, door and sphere tests
 mod change; // change!, for the modules below
 mod gangfire;
 mod pedstate;
+mod pedwork;
 mod vehpad;
 mod garplane;
 #[macro_use]
