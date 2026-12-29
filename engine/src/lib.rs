@@ -63,6 +63,7 @@ mod small; // CStats/CClock conversions, CRange2D, door and sphere tests
 #[macro_use]
 mod change; // change!, for the modules below
 mod gangfire;
+mod vehpad;
 mod garplane;
 #[macro_use]
 mod effect; // effect!, ports that call other functions
