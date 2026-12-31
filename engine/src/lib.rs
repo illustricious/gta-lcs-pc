@@ -130,6 +130,7 @@ mod png; // texture PNGs, in place of libpng
 mod zip; // Inflate and Deflate, in place of zlib
 mod umd; // the file thread, without the original's empty-queue crash
 mod misc_1;
+mod misc_2;
 
 extern crate alloc;
 
