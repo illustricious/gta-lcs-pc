@@ -353,7 +353,7 @@ hud_part!(G_483364, G_483364_orig, 4); // CHud::DrawArmourBar
 //
 // SETTINGS > HUD > STYLE = MODERN (lcs.ini hud_style=modern): the radar is a wide rounded rectangle in the
 // bottom-left corner with the map tilted towards the horizon; health (red) and armour are bars in the top-left corner,
-// the clock sits in the radar's top-right corner; the weapon (without its frame) and the money are on the right and
+// the clock sits above the radar's top-right corner; the weapon (without its frame) and the money are on the right and
 // only there for a while after they change.
 
 const LEFT_GAP: f32 = 8.0; // layout units added to the radar x
@@ -427,7 +427,7 @@ impl Radar {
         let (hx, hy) = (sw as f32 * 0.5, sh as f32 * 0.5);
         Radar { cx: hx, cy: hy, hx, hy, aspect: sw as f32 / sh as f32 }
     }
-    unsafe fn get(c: *mut Cpu) -> Radar {
+    pub(crate) unsafe fn get(c: *mut Cpu) -> Radar {
         let x = call(c, GET_RADAR_POS_X, &[]).1;
         let y = call(c, GET_RADAR_POS_Y, &[]).1;
         let hx = call(c, GET_RADAR_SIZE_X, &[]).1 * 0.5;
@@ -484,6 +484,54 @@ pub unsafe extern "C" fn G_358c84(c: *mut Cpu) {
     }
     w32f(out, radar.cx + qx * radar.hx);
     w32f(out + 4, radar.cy - qy * radar.hy);
+}
+
+const SECTION_CALL: u64 = G + 0x35c8a4; // return address of SetVertices in CRadar::DrawRadarSection
+const CELLS: u32 = 4; // each side of a triangle of a map section is cut into this many
+
+/// A map section is one textured polygon, and tilting only its corners bends the picture inside it. Draw it as small
+/// pieces, each corner tilted on its own, and leave the caller a polygon of no area.
+pub(crate) unsafe fn tilted_section(c: &mut Cpu) -> bool {
+    let n = c.w(0) as i32;
+    if !modern() || c.x[30] != SECTION_CALL || !(3..=8).contains(&n) || on_menu_map() {
+        return false;
+    }
+    let (uvs, colour) = (c.x[2], r32(c.x[3]));
+    // the clipped polygon in radar coordinates, on the caller's stack
+    let points = c.x[31] + 0x40;
+    let corner = |i: u64| [rf32(points + 8 * i), rf32(points + 8 * i + 4), rf32(uvs + 8 * i), rf32(uvs + 8 * i + 4)];
+    let mut corners = [[0.0f32; 4]; 8];
+    for i in 0..n as usize {
+        corners[i] = corner(i as u64);
+    }
+    let r = Radar::get(c);
+    let z = crate::sprite::textured_depth();
+    call(c, SPRITE_SHADER, &[]);
+    for i in 1..n as usize - 1 {
+        let (a, b, d) = (corners[0], corners[i], corners[i + 1]);
+        let at = |u: u32, v: u32| {
+            let (u, v) = (u as f32 / CELLS as f32, v as f32 / CELLS as f32);
+            let mix: [f32; 4] = core::array::from_fn(|k| a[k] + (b[k] - a[k]) * u + (d[k] - a[k]) * v);
+            let (qx, qy) = r.tilt(mix[0], mix[1]);
+            ([r.cx + qx * r.hx, r.cy - qy * r.hy], [mix[2], mix[3]])
+        };
+        for u in 0..CELLS {
+            for v in 0..CELLS - u {
+                // a square cell, or the half of one along the far edge of the triangle
+                let whole = u + v + 1 < CELLS;
+                let cell = [at(u, v), at(u + 1, v), if whole { at(u + 1, v + 1) } else { at(u, v + 1) }, at(u, v + 1)];
+                let count = if whole { 4 } else { 3 };
+                for (k, (p, t)) in cell.into_iter().take(count).enumerate() {
+                    crate::sprite::textured(k as u64, p, t, colour, z);
+                }
+                call(c, DRAW_PRIMITIVE, &[6, r64(GOT_VERTICES), count as u64]);
+            }
+        }
+    }
+    for i in 0..n as u64 {
+        crate::sprite::textured(i, [r.cx, r.cy], [0.0, 0.0], colour, z);
+    }
+    true
 }
 
 /// void CRadar::DrawRadarMap(): the modern radar shows a little more of the world.
@@ -716,7 +764,7 @@ unsafe fn trim_zeros(text: u64) {
 }
 
 /// void CHud::DrawTimeAndCashNumbers(char *, float x, float y, short, bool right_aligned): when modern, the clock
-/// goes into the top-right corner of the radar; the money keeps its place on the right and loses its leading zeros.
+/// goes just above the radar's top-right corner; the money keeps its place on the right and loses its leading zeros.
 #[no_mangle]
 pub unsafe extern "C" fn G_483a98(c: *mut Cpu) {
     let from = (*c).x[30];
@@ -736,7 +784,8 @@ pub unsafe extern "C" fn G_483a98(c: *mut Cpu) {
             n += 1;
         }
         let long = n as f32 * digit;
-        let (right, top) = (r.cx + r.hx - r.across(pad), r.cy - r.hy + pad);
+        // above the radar, so it does not cover the north marker on the top edge
+        let (right, top) = (r.cx + r.hx - r.across(pad), r.cy - r.hy - line - pad * 2.0);
         let (px, py) = (r.across(pad * 0.6), pad * 0.4);
         round_fill(c, [right - long - px, top - py, right + px, top + line + py], r.across(pad), pad, [12, 12, 14, 215]);
         (*c).set_s(0, right);

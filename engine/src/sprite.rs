@@ -84,18 +84,30 @@ change!(G_4a4858, G_4a4858_orig, None, |a| [(got(VERTICES), 0x40)], |c| {
 });
 // SetVertices(n, positions, texture coordinates, one colour)
 change!(G_4a4e58, G_4a4e58_orig, None, |a| [list(a.w(0))], |c| {
-    let z = short(depth() + f32::from_bits(0x38d1_b717));
-    for i in 0..(c.w(0) as i32).max(0) as u64 {
-        let at = got(VERTICES) + 0x10 * i;
-        let (p, t) = (c.x[1] + 8 * i, c.x[2] + 8 * i);
-        w16(at + 0xc, z);
-        w16(at + 8, short(rf32(p)));
-        w16(at + 0xa, short(rf32(p + 4)));
-        w16(at, coord(rf32(t) * 65535.0));
-        w16(at + 2, coord(rf32(t + 4) * 65535.0));
-        w32(at + 4, r32(c.x[3]));
+    // the tilted radar draws its map sections itself, in small pieces
+    if !crate::hud::tilted_section(c) {
+        let z = short(depth() + f32::from_bits(0x38d1_b717));
+        let colour = r32(c.x[3]);
+        for i in 0..(c.w(0) as i32).max(0) as u64 {
+            let (p, t) = (c.x[1] + 8 * i, c.x[2] + 8 * i);
+            textured(i, [rf32(p), rf32(p + 4)], [rf32(t), rf32(t + 4)], colour, z);
+        }
     }
 });
+/// Vertex `i` of the shared buffer, textured.
+pub(crate) unsafe fn textured(i: u64, p: [f32; 2], t: [f32; 2], colour: u32, z: u16) {
+    let at = got(VERTICES) + 0x10 * i;
+    w16(at + 0xc, z);
+    w16(at + 8, short(p[0]));
+    w16(at + 0xa, short(p[1]));
+    w16(at, coord(t[0] * 65535.0));
+    w16(at + 2, coord(t[1] * 65535.0));
+    w32(at + 4, colour);
+}
+/// The depth `SetVertices` gives a textured polygon.
+pub(crate) unsafe fn textured_depth() -> u16 {
+    short(depth() + f32::from_bits(0x38d1_b717))
+}
 // SetVertices(n, positions, a colour per vertex)
 change!(G_4a4f54, G_4a4f54_orig, None, |a| [list(a.w(0))], |c| {
     let z = short(depth());
