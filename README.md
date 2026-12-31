@@ -33,16 +33,16 @@ Apple Silicon Macs are not supported.
 
 The long-term goal is an engine of our own that needs none of the translated original.
 
-**As of 29 December 2026** (after v0.4.1), counting the named functions of `libGame.so`:
+**As of 31 December 2026** (after v0.4.1), counting the named functions of `libGame.so`:
 
 | | Functions | Share | Instructions |
 | --- | --- | --- | --- |
-| Rewritten in Rust | 1,738 | 13.6% | 91,918 |
+| Rewritten in Rust | 1,769 | 13.9% | 92,410 |
 | Left out (unreachable, replaced by a Rust library, or switched off) | 4,513 | 35.4% | 211,179 |
-| Still translated from the original | 6,509 | 51.0% | 692,274 |
+| Still translated from the original | 6,478 | 50.8% | 691,782 |
 | Total | 12,760 | 100% | 995,371 |
 
-Game logic alone: 1,680 of 4,588 functions (36.6%) are in Rust. What is still translated, by instructions: game logic classes about 427,000, `dvDebug` 51,000, `hal` 33,000, the C++ runtime 22,000, RenderWare 8,000, zlib and libpng 5,000, Social Club 2,000, and 145,000 in other functions.
+Game logic alone: 1,710 of 4,588 functions (37.3%) are in Rust. What is still translated, by instructions: game logic classes about 427,000, `dvDebug` 51,000, `hal` 33,000, the C++ runtime 22,000, RenderWare 8,000, zlib and libpng 5,000, Social Club 2,000, and 145,000 in other functions.
 
 Since v0.4.0: MP3, PNG and zlib decoding use Rust libraries (`libVendor_mpg123.so` is no longer translated), the Social Club network calls are switched off, the help box sits at the left edge and the radar a little further in.
 
