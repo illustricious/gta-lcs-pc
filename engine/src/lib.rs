@@ -132,6 +132,7 @@ mod umd; // the file thread, without the original's empty-queue crash
 mod misc_1;
 mod misc_2;
 mod misc_3;
+mod misc_4;
 
 extern crate alloc;
 
