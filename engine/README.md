@@ -677,3 +677,4 @@ A wrong entry shows up as `GUEST TRAP ... dropped function`; take it off the lis
   request when `cUmdStream::Wait` signals it just after the last read, and crashes. Two scripted game runs finished.
 - `misc_1.rs`: 31 leaf functions (31 Dec 2026), 0 failures in 3000 rounds, one scripted game run.
 - `misc_2.rs`, `misc_3.rs`: 81 more leaf functions, 0 failures in 3000 rounds each, one scripted game run per batch.
+- `misc_4.rs`, `misc_5.rs`: 20 larger leaf functions (140 instructions on average), 0 failures in 3000 rounds each, one scripted game run per batch.

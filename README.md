@@ -37,12 +37,12 @@ The long-term goal is an engine of our own that needs none of the translated ori
 
 | | Functions | Share | Instructions |
 | --- | --- | --- | --- |
-| Rewritten in Rust | 1,850 | 14.5% | 93,750 |
+| Rewritten in Rust | 1,870 | 14.7% | 96,376 |
 | Left out (unreachable, replaced by a Rust library, or switched off) | 4,513 | 35.4% | 211,179 |
-| Still translated from the original | 6,397 | 50.1% | 690,442 |
+| Still translated from the original | 6,377 | 50.0% | 687,816 |
 | Total | 12,760 | 100% | 995,371 |
 
-Game logic alone: 1,791 of 4,588 functions (39.0%) are in Rust. What is still translated, by instructions: game logic classes about 427,000, `dvDebug` 51,000, `hal` 33,000, the C++ runtime 22,000, RenderWare 8,000, zlib and libpng 5,000, Social Club 2,000, and 145,000 in other functions.
+Game logic alone: 1,811 of 4,588 functions (39.5%) are in Rust. What is still translated, by instructions: game logic classes about 427,000, `dvDebug` 51,000, `hal` 33,000, the C++ runtime 22,000, RenderWare 8,000, zlib and libpng 5,000, Social Club 2,000, and 145,000 in other functions.
 
 Since v0.4.0: MP3, PNG and zlib decoding use Rust libraries (`libVendor_mpg123.so` is no longer translated), the Social Club network calls are switched off, the help box sits at the left edge and the radar a little further in.
 
