@@ -17,7 +17,6 @@ FAKE(40f94c, fx_note(c->x[0]); fx_note(c->x[1]);)                    /* CEntity:
 FAKE(37c468, fx_note(c->x[0]);)                                      /* CWorld::RepositionOneObject */
 FAKE(3571e4, fx_note(c->x[0]);)                                      /* CPtrList::Flush */
 FAKE(4f9d94, fx_note(c->x[0]);)                                      /* CVehicle::ExtinguishCarFire */
-FAKE(4f7218, fx_note(c->x[0]); c->x[0] = (fx_next() % 4 != 0) | 0x300;) /* CVehicle::CanBeDeleted: only the low byte */
 FAKE(415cec, fx_note(c->x[0]);)                                      /* CCopPed::ClearPursuit */
 FAKE(41b988, fx_note(c->x[0]);)                                      /* CPed::SetIdle */
 FAKE(435ff0, fx_note(c->x[0]); fx_note(W(1));)                       /* CPed::SetObjective */

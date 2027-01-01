@@ -2,7 +2,7 @@
 
 A native x86_64 port of **GTA: Liberty City Stories for Android (2.4.379)** for **Windows, Linux and macOS** (Intel). It starts as a static recompilation and is being rewritten in Rust, one function at a time:
 
-- The game's own ARM64 libraries (`libGame.so`, `libopenal.so`, `libVendor_mpg123.so`) are translated to C and compiled for x64. There is no emulator or interpreter.
+- The game's own ARM64 libraries (`libGame.so` and `libopenal.so`) are translated to C and compiled for x64; `libVendor_mpg123.so` is replaced by a Rust MP3 decoder. There is no emulator or interpreter.
 - Functions are then replaced by Rust in `engine/`. Whatever is not rewritten yet still runs as the original code.
 - The operating-system services (files, threads, JNI, window, graphics, audio and input) are provided by a host runtime.
 
@@ -33,20 +33,22 @@ Apple Silicon Macs are not supported.
 
 The long-term goal is an engine of our own that needs none of the translated original.
 
-**As of 31 December 2026** (after v0.4.1), counting the named functions of `libGame.so`:
+**As of 1 January 2027** (after v0.4.1), counting the named functions of `libGame.so`:
 
 | | Functions | Share | Instructions |
 | --- | --- | --- | --- |
-| Rewritten in Rust | 1,947 | 15.3% | 100,377 |
+| Rewritten in Rust | 1,952 | 15.3% | 100,901 |
 | Left out (unreachable, replaced by a Rust library, or switched off) | 4,531 | 35.5% | 212,669 |
-| Still translated from the original | 6,282 | 49.2% | 682,325 |
+| Still translated from the original | 6,277 | 49.2% | 681,801 |
 | Total | 12,760 | 100% | 995,371 |
 
-Game logic alone: 1,887 of 4,588 functions (41.1%) are in Rust. What is still translated, by instructions: game logic classes about 427,000, `dvDebug` 51,000, `hal` 33,000, the C++ runtime 22,000, RenderWare 8,000, zlib and libpng 5,000, Social Club 2,000, and 145,000 in other functions.
+Game logic alone: 1,892 of 4,588 functions (41.2%) are in Rust. What is still translated, by instructions: game logic classes about 427,000, `dvDebug` 51,000, `hal` 33,000, the C++ runtime 22,000, RenderWare 8,000, zlib and libpng 5,000, Social Club 2,000, and 145,000 in other functions.
+
+`libopenal.so` (audio, and the C++ runtime that `libGame.so` uses) is still translated in full; the table does not count it. The newest ports are covered by random tests against the original and scripted runs, not by shadow verification or play by a person.
 
 Since v0.4.0: MP3, PNG and zlib decoding use Rust libraries (`libVendor_mpg123.so` is no longer translated), the Social Club network calls are switched off, the help box sits at the left edge and the radar a little further in.
 
-Already in Rust, among others: physics and collision, streaming, world searches and area actions, the first RenderWare-like matrix and node functions, water, path finding, pickups and ferries, model and collision stores, weather, wanted level, vehicle damage, cull zones, radar, stats, garages, the audio manager, pad input and parts of peds, vehicles and the camera. The list is in [PROGRESS.md](PROGRESS.md), details and limits in [engine/README.md](engine/README.md).
+Already in Rust, among others: physics and collision, streaming, world searches and area actions, the first RenderWare-like matrix and node functions, water, path finding, pickups and ferries, model and collision stores, weather, wanted level, vehicle damage, cull zones, radar, stats, garages, the audio manager, pad input and parts of peds (objectives among them), vehicle occupants, the population, explosions, fires and the camera. The list is in [PROGRESS.md](PROGRESS.md), details and limits in [engine/README.md](engine/README.md).
 
 **How a function gets replaced.** Its address goes into `game/patches.toml`, the translated original is renamed `_orig`, and the Rust version takes its name. It is checked against the original by running both (`LCS_RS_VERIFY=1`) and by random-input tests that are themselves checked with deliberate mistakes.
 

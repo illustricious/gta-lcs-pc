@@ -503,6 +503,8 @@ hooks = [
     0x347b04, 0x377ac4, 0x43e500, 0x4634f8, 0x436b58, 0x3ba27c, 0x37d1c8, 0x3ba63c,
     # couples, tyres, sirens, explosions, sexy cars (engine/src/core_2.rs); 0x4d8070 and 0x377530 for its test only
     0x465080, 0x4d7edc, 0x378890, 0x377374, 0x41d524, 0x4d8070, 0x377530,
+    # objective, vehicle occupants, water on fire (engine/src/core_3.rs)
+    0x43709c, 0x4f7218, 0x4f8c08, 0x4f8f64, 0x33a1f8,
     # cUmdStream::UmdThread, rewritten to fix a crash (engine/src/umd.rs)
     0x3a3c98,
     # CPed, CPlayerPed (engine/src/peds_4.rs)

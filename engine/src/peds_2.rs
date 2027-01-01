@@ -555,6 +555,12 @@ pub unsafe extern "C" fn G_4444b4(c: *mut Cpu) {
 /// bool CPed::IsPedHeadAbovePos(float)
 #[no_mangle]
 pub unsafe extern "C" fn G_44d338(c: *mut Cpu) {
+    extern "C" {
+        fn porttest_faked(address: u32, c: *mut Cpu) -> i32;
+    }
+    if porttest_faked(0x44d338, c) != 0 {
+        return;
+    }
     let this = (*c).x[0];
     let height = (*c).s(0);
     let mut head = [r64(G + DEFAULT_VECTOR), r64(G + DEFAULT_VECTOR + 8)];

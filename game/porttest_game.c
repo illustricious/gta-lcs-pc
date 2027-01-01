@@ -52,6 +52,7 @@ int porttest_pedstate_fake(uint32_t addr, CPU *c);
 int porttest_pedwork_fake(uint32_t addr, CPU *c);
 int porttest_peds_4_fake(uint32_t addr, CPU *c);
 int porttest_core_2_fake(uint32_t addr, CPU *c);
+int porttest_core_3_fake(uint32_t addr, CPU *c);
 int porttest_peds_3_fake(uint32_t addr, CPU *c);
 int porttest_peds_2_fake(uint32_t addr, CPU *c);
 int porttest_peds_1_fake(uint32_t addr, CPU *c);
@@ -67,6 +68,12 @@ int porttest_world_1_fake(uint32_t addr, CPU *c);
 int porttest_models_fake(uint32_t addr, CPU *c); /* porttest_models.c */
 int porttest_game_fake(uint32_t addr, CPU *c) {
     if (porttest_models_fake(addr, c)) return 1;
+    if (porttest_core_3_fake(addr, c)) return 1;
+    /* ported functions that other tests record */
+    if (fx.on && addr == 0x43709c) { fx_note(addr); fx_note(c->x[0]); return 1; } /* CPed::ClearObjective */
+    if (fx.on && addr == 0x4f7218) { /* CVehicle::CanBeDeleted: only the low byte */
+        fx_note(addr); fx_note(c->x[0]); c->x[0] = (fx_next() % 4 != 0) | 0x300; return 1;
+    }
     if (porttest_core_2_fake(addr, c)) return 1;
     if (porttest_peds_4_fake(addr, c)) return 1;
     if (porttest_peds_3_fake(addr, c)) return 1;
@@ -106,7 +113,6 @@ int porttest_game_fake(uint32_t addr, CPU *c) {
     return 0;
 }
 FAKE(41b6c8, fx_note(c->x[0]); fx_note(W(1) & 0xff);) /* CPed::SetWanderPath */
-FAKE(43709c, fx_note(c->x[0]);)                       /* CPed::ClearObjective */
 FAKE(426f10, fx_note(c->x[0]); c->x[0] = fx_next() & 1;) /* CPed::CheckIfInTheAir */
 FAKE(48e0d4, fx_note(W(0));)                          /* CParticle::RemovePSystem */
 FAKE(30f924, fx_note(W(1)); c->x[0] = (uint32_t)((int)(fx_next() % 7) - 2);) /* cDMAudio::CreateEntity */

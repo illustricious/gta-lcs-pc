@@ -695,3 +695,9 @@ A wrong entry shows up as `GUEST TRAP ... dropped function`; take it off the lis
 ### Couples, tyres, sirens, explosions and sexy cars (`core_2.rs`)
 
 `CPopulation::ChooseCivilianCoupleOccupations`, `CPed::DeadPedMakesTyresBloody`, `CWorld::MakeSirenList`, `CWorld::TriggerExplosion` and `CPed::LookForSexyCars`. Not shadow-verified. Random test against the originals (4,000 rounds) with 0 failures, a deliberate mistake in each caught; three scripted runs into gameplay on Windows finished. Not yet played by a person.
+
+### Objectives, vehicle occupants and water on fire (`core_3.rs`)
+
+`CPed::ClearObjective`, `CVehicle::CanBeDeleted`, `CVehicle::SetDriver`, `CVehicle::SetupPassenger` and `CFireManager::ExtinguishPointWithWater`. Not shadow-verified. Random test against the originals (4,000 rounds) with 0 failures, a deliberate mistake in each caught; three scripted runs into gameplay on Windows finished. Not yet played by a person.
+
+With `LCS_RS_VERIFY=1` this test reports differences in `CPhysical::ApplyTurnForce`, which `SetDriver` calls: its random data produces NaN there, and the ports give NaN with the other sign bit. Gameplay runs report none.

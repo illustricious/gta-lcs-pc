@@ -1309,6 +1309,7 @@ void porttest_misc_8(CPU *c);
 void porttest_misc_9(CPU *c);
 void porttest_core_1(CPU *c);
 void porttest_core_2(CPU *c);
+void porttest_core_3(CPU *c);
 void porttest_stream(CPU *c);
 void porttest_world(CPU *c);
 void porttest_rsl(CPU *c);
@@ -1372,6 +1373,7 @@ void port_test(CPU *c) {
     porttest_misc_9(c);
     porttest_core_1(c);
     porttest_core_2(c);
+    porttest_core_3(c);
     porttest_stream(c);
     porttest_world(c);
     porttest_rsl(c);
