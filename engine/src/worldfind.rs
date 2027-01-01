@@ -115,6 +115,9 @@ unsafe fn range_search(centre: u64, flat: bool, radius: f32, count: u64, most: u
 
 // FindObjectsInRange(centre, radius, flat, count, max, out, buildings, vehicles, peds, objects, dummies)
 effect!(G_3790e4, |c, a| {
+    if porttest_faked(0x3790e4, c) != 0 {
+        return;
+    }
     let lists: [(bool, &[u64]); 5] = [
         (a.w(5) & 1 != 0, &BUILDINGS),
         (a.w(6) & 1 != 0, &VEHICLES),

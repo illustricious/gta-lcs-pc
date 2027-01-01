@@ -139,6 +139,7 @@ mod misc_7;
 mod misc_8;
 mod misc_9;
 mod core_1;
+mod core_2;
 
 extern crate alloc;
 

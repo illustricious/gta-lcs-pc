@@ -29,7 +29,7 @@ int porttest_ped_active;
 int porttest_faked(uint32_t address, CPU *c) {
     if (!fx.on || address == porttest_real) return 0;
     /* ported functions that other ports' tests record: answered by the running test, if any */
-    if (address == 0x327df8 || address == 0x32fdc4 || address == 0x460e38 || address == 0x4f8b24 || address == 0x331cc0 || address == 0x4f6374) return porttest_game_fake(address, c);
+    if (address == 0x327df8 || address == 0x32fdc4 || address == 0x460e38 || address == 0x4f8b24 || address == 0x331cc0 || address == 0x4f6374 || address == 0x378ef4 || address == 0x3790e4) return porttest_game_fake(address, c);
     if (address == 0x35dc58 || address == 0x42a020 || address == 0x37359c || address == 0x37e8a8) {
         if (!porttest_ped_active) return 0;
         fx_note(address);

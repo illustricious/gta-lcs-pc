@@ -691,3 +691,7 @@ A wrong entry shows up as `GUEST TRAP ... dropped function`; take it off the lis
 ### Larger core functions (`core_1.rs`)
 
 `CPhysical::Add`, `CWorld::CastShadow`, `CPed::SetObjective(eObjective, CVector)`, `CPed::SelectGunIfArmed`, `CCarCtrl::SteerAICarWithPhysics` and `CPopulation::RemovePedsIfThePoolGetsFull`. They have side effects and are not shadow-verified. Random test against the originals (4,000 rounds) with 0 failures, deliberate mistakes in all six caught; three scripted runs into gameplay on Windows finished. Not yet played by a person.
+
+### Couples, tyres, sirens, explosions and sexy cars (`core_2.rs`)
+
+`CPopulation::ChooseCivilianCoupleOccupations`, `CPed::DeadPedMakesTyresBloody`, `CWorld::MakeSirenList`, `CWorld::TriggerExplosion` and `CPed::LookForSexyCars`. Not shadow-verified. Random test against the originals (4,000 rounds) with 0 failures, a deliberate mistake in each caught; three scripted runs into gameplay on Windows finished. Not yet played by a person.

@@ -95,6 +95,9 @@ pub unsafe extern "C" fn G_37e8a8(_c: *mut Cpu) {
 }
 #[no_mangle]
 pub unsafe extern "C" fn G_378ef4(_c: *mut Cpu) {
+    if porttest_faked(0x378ef4, _c) != 0 {
+        return;
+    }
     clear_scan_codes();
 }
 
