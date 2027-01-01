@@ -679,3 +679,15 @@ A wrong entry shows up as `GUEST TRAP ... dropped function`; take it off the lis
 - `misc_2.rs`, `misc_3.rs`: 81 more leaf functions, 0 failures in 3000 rounds each, one scripted game run per batch.
 - `misc_4.rs`, `misc_5.rs`: 20 larger leaf functions (140 instructions on average), 0 failures in 3000 rounds each, one scripted game run per batch.
 - `misc_6.rs`, `misc_7.rs`: 30 more small functions, 0 failures in 3000 rounds each, one scripted game run per batch.
+
+### Pools, messages, car checks, visibility (`misc_8.rs`)
+
+`operator new`/`delete` of `CPtrNode`, `CEntryInfoNode`, `CBuilding`, `CTreadable` and `CDummy`; `CMessages` clearing and button icons; `CStuckCarCheck`, `CUpsideDownCarCheck`; four `CVisibilityComponents` functions (20 in all). Random test with 0 failures (deliberate mistakes were caught), three scripted runs into gameplay on Windows finished (these ports are not shadow-verified, and whether they were called there is not checked). Not yet played by a person.
+
+### Keys, references, shadows, menu and particle objects (`misc_9.rs`)
+
+`CKeyGen`, `CReferences::Init`, `CRenderer::ClearForFrame`, shadow and car generator registration, `CWaterCannons::Init`, `CWindModifiers`, `cHSV`, `cJoyPad::Open`, `COcclusion::OccluderHidesBehind`, two `CMenuManager` functions, `CHud::SetBigMessage` and `CParticleObject` set-up and removal (16 in all). Random test with 0 failures (a deliberate mistake in each was caught), three scripted runs into gameplay on Windows finished (these ports are not shadow-verified, and whether they were called there is not checked). Not yet played by a person.
+
+### Larger core functions (`core_1.rs`)
+
+`CPhysical::Add`, `CWorld::CastShadow`, `CPed::SetObjective(eObjective, CVector)`, `CPed::SelectGunIfArmed`, `CCarCtrl::SteerAICarWithPhysics` and `CPopulation::RemovePedsIfThePoolGetsFull`. They have side effects and are not shadow-verified. Random test against the originals (4,000 rounds) with 0 failures, deliberate mistakes in all six caught; three scripted runs into gameplay on Windows finished. Not yet played by a person.

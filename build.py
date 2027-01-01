@@ -60,6 +60,8 @@ def ported_addresses():
     for rs in (ROOT / 'engine' / 'src').rglob('*.rs'):
         src = rs.read_text()
         ported |= {int(a, 16) for a in re.findall(r'(?:extern "C" fn |vector_result!\(|physical!\(|query!\(|change!\(|change_at!\(|out16!\(|scalar!\(|no_return!\(|with_result!\(|velocity_callback!\(|query32!\(|query_ptr!\(|indexed!\(|single!\(|count!\(|total!\(|create!\(|set!\(|add!\(|effect!\(|get!\(|is_model!\(|flag!\(|required!\(|query64!\()\s*G_([0-9a-f]+)[(,]', src)}
+        for pair in re.findall(r'\bpooled!\(G_([0-9a-f]+), G_([0-9a-f]+)', src):  # operator new and delete
+            ported |= {int(a, 16) for a in pair}
         for body in re.findall(r'\bempty!\((.*?)\);', src, re.S):  # pairs of port and original
             ported |= {int(a, 16) for a in re.findall(r'G_([0-9a-f]+) G_', body)}
         for body in re.findall(r'\brc_write! \{(.*?)\n\}', src, re.S):  # port: size, class
